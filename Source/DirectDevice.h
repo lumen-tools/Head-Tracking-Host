@@ -619,7 +619,20 @@ public:
         if (forInput)
             names.addArray (loopbackInputs);
        #endif
+        // The save state's devices that are not connected right now stay in the list, marked.
+        for (auto& n : forInput ? missingInputs : missingOutputs)
+            if (! names.contains (n))
+                names.add (n + notConnectedSuffix);
         return names;
+    }
+
+    static constexpr const char* notConnectedSuffix = " (not connected)";
+
+    // Devices of the save state that are missing right now (shown as "<name> (not connected)").
+    void setMissingDevices (const StringArray& outputs, const StringArray& inputs)
+    {
+        missingOutputs = outputs;
+        missingInputs = inputs;
     }
 
     int getDefaultDeviceIndex (bool forInput) const override     { return inner->getDefaultDeviceIndex (forInput); }
@@ -632,8 +645,14 @@ public:
         return -1;
     }
 
-    AudioIODevice* createDevice (const String& outputName, const String& inputName) override
+    AudioIODevice* createDevice (const String& outputNameIn, const String& inputNameIn) override
     {
+        // A device marked "(not connected)" can only be opened once it is there again.
+        auto realName = [] (const String& n)
+        {
+            return n.endsWith (notConnectedSuffix) ? n.dropLastCharacters ((int) strlen (notConnectedSuffix)) : n;
+        };
+        const auto outputName = realName (outputNameIn), inputName = realName (inputNameIn);
         if (outputName.isEmpty())
             return nullptr;
         std::unique_ptr<AudioIODevice> out (inner->createDevice (outputName, {}));
@@ -658,6 +677,7 @@ private:
     }
 
     std::unique_ptr<AudioIODeviceType> inner;
+    StringArray missingOutputs, missingInputs;
    #if JUCE_WINDOWS
     StringArray loopbackInputs;
    #endif

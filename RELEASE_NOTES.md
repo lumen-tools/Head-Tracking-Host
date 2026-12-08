@@ -1,0 +1,8 @@
+## What's new in 2.3.1
+
+- **Auto-reconnect audio device** is now on for new save states. If the audio device stops (e.g. when Windows resets the virtual device after you switch the output), the app reopens it after a moment. The switch now reads *(disable when you use FlexASIO)*.
+- **Device not connected:** if the save state's device is missing (e.g. headphones not plugged in), the app no longer switches to another device. It shows *Waiting for: …* and opens the device as soon as it is connected. In *Audio settings...* (HTH Direct) it stays listed as *… (not connected)*.
+- **New group GLOBAL:**
+  - **Minimize to tray**: the close button hides the app in the system tray (Mac: menu bar).
+  - **Start with Windows in tray** (Windows) – starts the app with Windows, hidden in the tray.
+  - **Exit**: quits the app.

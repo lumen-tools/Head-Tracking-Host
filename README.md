@@ -242,10 +242,23 @@ noise (about half a second) into the playback side of FlexASIO's input whenever 
 opened – at program start or when you choose it in *Audio settings...*. FlexASIO starts right
 away; nothing else is played. Automatic reconnects play no sound.
 
-**Auto-reconnect audio device** (off by default). If the audio device stops unexpectedly, the
-status shows *Audio device stopped* – click **Audio settings...** to reconnect. With the switch on,
-the app tries to reopen your saved device every few seconds instead (it may pause briefly during
-each attempt).
+**Auto-reconnect audio device** (on for new save states). If the audio device stops unexpectedly,
+e.g. because Windows resets the virtual device when you switch the output, the app reopens your
+saved device after a moment. **Disable it when you use FlexASIO:** FlexASIO cannot be opened while
+nothing plays, so every attempt would pause the program briefly. With the switch off, the status
+shows *Audio device stopped* – click **Audio settings...** to reconnect.
+
+**Device not connected.** If the device of the save state is missing (e.g. headphones not plugged
+in), the app does **not** switch to another device. The status shows *Waiting for: …* and the device
+is opened automatically as soon as it is connected. In *Audio settings...* (HTH Direct) it stays in
+the list as *… (not connected)*.
+
+**Global (all save states).**
+- **Minimize to tray:** the window's close button hides the app in the system tray (Mac: menu
+  bar) and it keeps running. Click the tray icon to open it again; right-click for *Open* and
+  *Exit*.
+- **Start with Windows in tray** (Windows): starts the app with Windows, hidden in the tray.
+- **Exit** quits the app.
 
 **Protection.**
 - **Feedback loop: Mute audio input** (top of **Audio settings**). With standard settings, or when
@@ -287,12 +300,14 @@ possible with HeSuVi files – they are fixed to one head position.
 | **Output muted: input and output are the same loopback device** | Choose your headphones as output (with FlexASIO: in FlexASIO GUI). |
 | **Input (… Hz) and output (… Hz) run at different sample rates** | Set the virtual device and your headphones to the same sample rate in the system sound settings. |
 | **Audio device stopped** | Click *Audio settings...* or turn on *Auto-reconnect audio device*. |
+| **Waiting for: …** | The save state's device is not connected – connect it, it is opened automatically. |
 | No sound at all | Check the enabled channels in *Audio settings...*; on the Mac check microphone access. |
 
 **Files.** Next to the program:
 - **Save States** – one file per save state (see [Save states](#save-states)).
-- `Head Tracking Host.cache` – only the plugin list of the VST3 scan and the safe-start check, no
-  settings. Deleting it is harmless (the plugins are scanned again).
+- `Head Tracking Host.cache` – the plugin list of the VST3 scan, the safe-start check and the
+  global options (tray, start with Windows). Deleting it is harmless (the plugins are scanned
+  again, the global options are reset).
 
 If that folder is not writable, `%APPDATA%\Head Tracking Host` (Windows) or
 `~/Library/Application Support/Head Tracking Host` (Mac) is used instead.

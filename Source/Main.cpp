@@ -1135,6 +1135,19 @@ void fitWindowToScreen (Component& window)
 }
 
 //==============================================================================
+// Global options (not part of a save state): kept in the app's cache file.
+#if JUCE_WINDOWS
+// "Start with Windows in tray": an entry in the user's autostart list that starts the app hidden.
+inline void setStartWithWindows (bool on)
+{
+    const String key ("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\Head Tracking Host");
+    if (on)
+        WindowsRegistry::setValue (key, "\"" + File::getSpecialLocation (File::currentExecutableFile).getFullPathName() + "\" --tray");
+    else
+        WindowsRegistry::deleteValue (key);
+}
+#endif
+
 class MainComponent : public Component,
                       private OSCReceiver::Listener<OSCReceiver::MessageLoopCallback>,
                       private ComponentListener,
@@ -1192,6 +1205,29 @@ public:
         audioButton.onClick = [this] { showAudioSettings(); };
         sidebar.addAndMakeVisible (aboutButton);
         aboutButton.onClick = [this] { showAbout(); };
+
+        // Global options (the same for every save state)
+        sidebar.addAndMakeVisible (trayButton);
+        trayButton.getProperties().set ("switch", true);
+        trayButton.setToggleState (cache.getBoolValue ("minimizeToTray", false), dontSendNotification);
+        trayButton.setTooltip ("On: the window's close button hides the app in the system tray (it keeps running). "
+                               "Use \"Exit\" to quit.");
+        trayButton.onClick = [this] { cache.setValue ("minimizeToTray", trayButton.getToggleState()); cache.saveIfNeeded(); };
+       #if JUCE_WINDOWS
+        sidebar.addAndMakeVisible (autostartButton);
+        autostartButton.getProperties().set ("switch", true);
+        autostartButton.setToggleState (cache.getBoolValue ("startWithWindows", false), dontSendNotification);
+        autostartButton.setTooltip ("Start Head Tracking Host with Windows, hidden in the system tray.");
+        autostartButton.onClick = [this]
+        {
+            cache.setValue ("startWithWindows", autostartButton.getToggleState());
+            cache.saveIfNeeded();
+            setStartWithWindows (autostartButton.getToggleState());
+        };
+       #endif
+        sidebar.addAndMakeVisible (exitButton);
+        exitButton.setTooltip ("Quit Head Tracking Host.");
+        exitButton.onClick = [] { JUCEApplication::getInstance()->systemRequestedQuit(); };
 
         // (portLabel drawn by the sidebar)
         sidebar.addAndMakeVisible (portEditor);
@@ -1301,9 +1337,13 @@ public:
 
         sidebar.addAndMakeVisible (reconnectButton);
         reconnectButton.getProperties().set ("switch", true);
+        // On for new profiles (standard settings); save states from before keep what they had.
+        if (! settings->containsKey ("autoReconnect"))
+            settings->setValue ("autoReconnect", currentStateFile == File());
         reconnectButton.setToggleState (settings->getBoolValue ("autoReconnect", false), dontSendNotification);
         reconnectButton.setTooltip ("If the audio device stops unexpectedly (after it was running), try to reopen it "
-                                    "every few seconds. The program may pause briefly during each attempt.");
+                                    "every few seconds. Turn it off when you use FlexASIO: FlexASIO cannot be opened "
+                                    "while nothing plays, so every attempt would pause the program briefly.");
         reconnectButton.onClick = [this]
         {
             settings->setValue ("autoReconnect", reconnectButton.getToggleState());
@@ -1398,8 +1438,11 @@ public:
         microphoneDenied = ! inputAllowed;
         // In safe mode the saved device is not opened (the system default is used instead).
         std::unique_ptr<XmlElement> savedAudio (safeMode ? nullptr : settings->getXmlValue ("audioDevice"));
-        const auto audioError = deviceManager.initialise (inputAllowed ? 16 : 0, 16, savedAudio.get(), true);
-        if (audioError.isNotEmpty())
+        // With a saved device, never switch to another one: if it is not connected, wait for it
+        // (see changeListenerCallback). Without one (standard settings), use the system's devices.
+        const auto audioError = deviceManager.initialise (inputAllowed ? 16 : 0, 16, savedAudio.get(), savedAudio == nullptr);
+        updateWaitingForDevice();
+        if (audioError.isNotEmpty() && waitingForDevice.isEmpty())
             lastError = "Audio device: " + audioError;
         audioInitialised = true;
         audioStartTime = lastCallbackTime = Time::getMillisecondCounter();
@@ -1740,8 +1783,8 @@ public:
         }
         for (auto& t : sidebarTexts)
         {
-            g.setColour (t.header ? ui::secondary : ui::label);
-            g.setFont (t.header ? FontOptions (11.0f, Font::bold) : FontOptions (13.0f));
+            g.setColour (t.header || t.note ? ui::secondary : ui::label);
+            g.setFont (t.header ? FontOptions (11.0f, Font::bold) : t.note ? FontOptions (11.0f) : FontOptions (13.0f));
             g.drawText (t.text, t.area, Justification::centredLeft);
         }
         // row separators inside groups
@@ -1789,6 +1832,19 @@ public:
             y += rowH;
             return r.reduced (0, 4);
         };
+        // A row with a small second line under the label (for a short hint).
+        auto row2 = [&] (const String& label, const String& note) -> Rectangle<int>
+        {
+            const int h = rowH + 12;
+            if (y > group.getY())
+                rowSeparators.push_back ({ group.getX() + inset, y, group.getWidth() - inset, 1 });
+            auto r = Rectangle<int> (group.getX() + inset, y, group.getWidth() - 2 * inset, h);
+            auto text = r.withTrimmedRight (50).reduced (0, 5);
+            sidebarTexts.push_back ({ text.removeFromTop (text.getHeight() / 2 + 2), label, false });
+            sidebarTexts.push_back ({ text, note, false, true });
+            y += h;
+            return r.reduced (0, 4);
+        };
         auto switchArea = [] (Rectangle<int> r) { return r.removeFromRight (44); };
 
         beginGroup ("SAVE STATE");
@@ -1812,7 +1868,7 @@ public:
         layoutBox.setBounds (row ("Input"));
         channelsButton.setBounds (row ("Channels"));
         foldButton.setBounds (switchArea (row ("Mix 7.1 rear into 5.1", 200)));
-        reconnectButton.setBounds (switchArea (row ("Auto-reconnect audio device", 200)));
+        reconnectButton.setBounds (switchArea (row2 ("Auto-reconnect audio device", "(disable when you use FlexASIO)")));
         zoomBox.setBounds (row ("Plugin zoom"));
         endGroup();
 
@@ -1857,6 +1913,14 @@ public:
         meters.names = pluginChannelNames();
         meters.setBounds (group.getX() + inset, y + 10, group.getWidth() - 2 * inset, 96);
         y += 116;
+        endGroup();
+
+        beginGroup ("GLOBAL");
+        trayButton.setBounds (switchArea (row ("Minimize to tray", 200)));
+       #if JUCE_WINDOWS
+        autostartButton.setBounds (switchArea (row ("Start with Windows in tray", 200)));
+       #endif
+        exitButton.setBounds (row (""));
         endGroup();
 
         aboutButton.setBounds (pad, y, width - 2 * pad, 28);
@@ -2520,8 +2584,85 @@ private:
 
     //==============================================================================
     // Audio safety: a loopback device (e.g. BlackHole) as input AND output would feed back.
+    // The devices the user chose last (save state or Audio settings), even if they are not open.
+    std::unique_ptr<XmlElement> wantedDeviceXml()
+    {
+        if (auto xml = deviceManager.createStateXml())
+            return xml;
+        return safeMode ? nullptr : settings->getXmlValue ("audioDevice");
+    }
+
+    // Names of the wanted devices that are not connected right now (empty: all there).
+    StringArray missingWantedDevices (StringArray* outputs = nullptr, StringArray* inputs = nullptr)
+    {
+        StringArray missing;
+        auto xml = wantedDeviceXml();
+        if (xml == nullptr)
+            return missing;
+        const auto typeName = xml->getStringAttribute ("deviceType");
+        const auto out = xml->getStringAttribute ("audioOutputDeviceName");
+        const auto in  = xml->getStringAttribute ("audioInputDeviceName");
+        for (auto* type : deviceManager.getAvailableDeviceTypes())
+            if (type->getTypeName() == typeName)
+            {
+                auto present = [type] (const String& name, bool forInput)
+                {
+                    for (auto& n : type->getDeviceNames (forInput))
+                        if (n == name)
+                            return true;
+                    return false;
+                };
+                if (out.isNotEmpty() && ! present (out, false))
+                {
+                    missing.add (out);
+                    if (outputs != nullptr) outputs->add (out);
+                }
+                if (in.isNotEmpty() && ! present (in, true))
+                {
+                    missing.addIfNotAlreadyThere (in);
+                    if (inputs != nullptr) inputs->add (in);
+                }
+            }
+        return missing;
+    }
+
+    // While a wanted device is missing, no other device is used: the app waits for it and opens
+    // it as soon as it is connected. The missing devices stay in HTH Direct's lists, marked.
+    void updateWaitingForDevice()
+    {
+        if (updatingDevice)
+            return;
+        const ScopedValueSetter<bool> busy (updatingDevice, true);
+        StringArray outs, ins;
+        const auto missing = missingWantedDevices (&outs, &ins);
+        for (auto* type : deviceManager.getAvailableDeviceTypes())
+            if (auto* direct = dynamic_cast<hth::DirectAudioType*> (type))
+                direct->setMissingDevices (outs, ins);
+
+        if (! missing.isEmpty())
+        {
+            // JUCE switches to the system's devices when the open device disappears: undo that.
+            if (deviceManager.getCurrentAudioDevice() != nullptr)
+                deviceManager.closeAudioDevice();
+            waitingForDevice = missing.joinIntoString (", ");
+            return;
+        }
+        if (waitingForDevice.isNotEmpty())
+        {
+            // Connected again: open the wanted devices.
+            waitingForDevice = {};
+            if (deviceManager.getCurrentAudioDevice() == nullptr)
+                if (auto xml = wantedDeviceXml())
+                    deviceManager.initialise (microphoneDenied ? 0 : 16, 16, xml.get(), false);
+            audioStartTime = lastCallbackTime = Time::getMillisecondCounter();
+            deviceStoppedUnexpectedly = false;
+        }
+    }
+
     void changeListenerCallback (ChangeBroadcaster*) override
     {
+        if (audioInitialised)
+            updateWaitingForDevice();
         // Any device change (by the user or the watchdog) starts a new grace period.
         audioStartTime = lastCallbackTime = Time::getMillisecondCounter();
         streamWasRunning = false;
@@ -2843,6 +2984,10 @@ private:
             cache.saveIfNeeded();
         }
 
+        // A device that is not connected is not retried: it is opened when it appears.
+        if (waitingForDevice.isNotEmpty())
+            return;
+
         const bool error   = engine.takeDeviceError();
         const bool inGrace = now - audioStartTime < 5000;          // device may still be starting
         // A running device that simply delivers nothing (e.g. FlexASIO while no audio is playing) is
@@ -2935,6 +3080,11 @@ private:
         {
             c = red; status = "No access to audio input";
             detail = "Allow it in System Settings > Privacy & Security > Microphone > Head Tracking Host, then restart.";
+        }
+        else if (waitingForDevice.isNotEmpty())
+        {
+            c = amber; status = "Waiting for: " + waitingForDevice;
+            detail = "Connect the device - it is opened automatically. No other device is used meanwhile.";
         }
         else if (deviceStoppedUnexpectedly)
         {
@@ -3711,6 +3861,8 @@ private:
     String activeLayoutBase;
     ToggleButton foldButton, reconnectButton, startSoundButton, volumeFollowButton;
     bool deviceStoppedUnexpectedly = false;
+    String waitingForDevice;      // wanted devices that are not connected (see updateWaitingForDevice)
+    bool updatingDevice = false;
 
     struct CallbackTimer : public Timer
     {
@@ -3767,7 +3919,7 @@ private:
     HeadIndicator headIndicator;
     LevelMeters meters;
     std::array<float, 3> lastAngles {};
-    struct SidebarText { Rectangle<int> area; String text; bool header; };
+    struct SidebarText { Rectangle<int> area; String text; bool header; bool note = false; };
     std::vector<SidebarText> sidebarTexts;
     std::vector<Rectangle<int>> sidebarGroups, rowSeparators;
     static constexpr int sidebarWidth = 320;
@@ -3775,6 +3927,8 @@ private:
     static constexpr int captionWidth = 112;
     std::vector<int> inputMap; // device input channel for each plugin input channel, -1 = off
     TextButton browseButton { "Browse..." }, audioButton { "Audio settings..." }, aboutButton { "About & licenses" };
+    ToggleButton trayButton, autostartButton;
+    TextButton exitButton { "Exit" };
     TextEditor portEditor;
     std::array<Label, 3> axisLabels;
     std::array<ComboBox, 3> axisBoxes;
@@ -3863,7 +4017,20 @@ public:
         auto state = stateFile != File() ? states::read (stateFile) : nullptr;
         if (state == nullptr)
             stateFile = File(); // unreadable: standard settings, not saved in a save state
-        mainWindow = std::make_unique<MainWindow> (getApplicationName(), *cache, std::move (state), stateFile);
+       #if JUCE_WINDOWS
+        if (cache->getBoolValue ("startWithWindows", false))
+            setStartWithWindows (true); // keeps the autostart entry pointing at this program
+       #endif
+        // Started with Windows ("--tray"): only the tray icon, no window.
+        const bool startInTray = getCommandLineParameterArray().contains ("--tray");
+        mainWindow = std::make_unique<MainWindow> (getApplicationName(), *cache, std::move (state), stateFile, startInTray);
+    }
+
+    // Started again while running (e.g. from the start menu while it is in the tray): show it.
+    void anotherInstanceStarted (const String&) override
+    {
+        if (mainWindow != nullptr)
+            mainWindow->showFromTray();
     }
 
     void shutdown() override
@@ -3884,7 +4051,8 @@ public:
     class MainWindow : public DocumentWindow
     {
     public:
-        MainWindow (const String& name, PropertiesFile& cacheFile, std::unique_ptr<PropertySet> state, const File& stateFile)
+        MainWindow (const String& name, PropertiesFile& cacheFile, std::unique_ptr<PropertySet> state, const File& stateFile,
+                    bool startInTray)
             : DocumentWindow (name, Colours::black, DocumentWindow::allButtons), // minimise, maximise/zoom, close
               cache (cacheFile)
         {
@@ -3893,14 +4061,44 @@ public:
             setResizable (true, false);
             setResizeLimits (720, 480, 20000, 20000);
             centreWithSize (getWidth(), getHeight());
-            setVisible (true);
-            fitWindowToScreen (*this);
-            // The native frame size is known only after the window is on screen: fit once more.
-            Component::SafePointer<MainWindow> safe (this);
-            MessageManager::callAsync ([safe] { if (safe != nullptr) fitWindowToScreen (*safe); });
+            if (startInTray)
+                hideToTray();
+            else
+                showAndFit();
         }
 
-        void closeButtonPressed() override { JUCEApplication::getInstance()->systemRequestedQuit(); }
+        // With "Minimize to tray" on, the close button hides the window; "Exit" quits.
+        void closeButtonPressed() override
+        {
+            if (cache.getBoolValue ("minimizeToTray", false))
+                hideToTray();
+            else
+                JUCEApplication::getInstance()->systemRequestedQuit();
+        }
+
+        void hideToTray()
+        {
+            if (tray == nullptr)
+            {
+                tray = std::make_unique<TrayIcon>();
+                tray->onOpen = [this] { showFromTray(); };
+                tray->onExit = [this]
+                {
+                    showFromTray(); // a question about unsaved changes needs the window
+                    JUCEApplication::getInstance()->systemRequestedQuit();
+                };
+            }
+            setVisible (false);
+        }
+
+        void showFromTray()
+        {
+            tray.reset();
+            if (! isVisible())
+                showAndFit();
+            setMinimised (false);
+            toFront (true);
+        }
 
         void requestQuit (std::function<void()> quit)
         {
@@ -3911,6 +4109,52 @@ public:
         }
 
     private:
+        // The icon in the system tray (Windows) or menu bar (Mac) while the window is hidden.
+        struct TrayIcon : public SystemTrayIconComponent
+        {
+            std::function<void()> onOpen, onExit;
+
+            TrayIcon()
+            {
+                const auto icon = ImageCache::getFromMemory (BinaryData::icon_png, BinaryData::icon_pngSize);
+                setIconImage (icon, icon);
+                setIconTooltip ("Head Tracking Host");
+            }
+
+            void mouseDown (const MouseEvent& e) override
+            {
+                if (! e.mods.isPopupMenu())
+                {
+                    if (onOpen) onOpen();
+                    return;
+                }
+                PopupMenu menu;
+                menu.addItem (1, "Open");
+                menu.addItem (2, "Exit");
+                Process::makeForegroundProcess();
+                menu.showMenuAsync (PopupMenu::Options(), [open = onOpen, exit = onExit] (int result)
+                {
+                    if (result == 1 && open) open();
+                    if (result == 2 && exit) exit();
+                });
+            }
+        };
+
+        void showAndFit()
+        {
+            setVisible (true);
+            if (fitted)
+                return;
+            fitted = true;
+            fitWindowToScreen (*this);
+            // The native frame size is known only after the window is on screen: fit once more.
+            Component::SafePointer<MainWindow> safe (this);
+            MessageManager::callAsync ([safe] { if (safe != nullptr) fitWindowToScreen (*safe); });
+        }
+
+        std::unique_ptr<TrayIcon> tray;
+        bool fitted = false;
+
         MainComponent* createContent (std::unique_ptr<PropertySet> state, const File& stateFile, bool appStart)
         {
             auto* content = new MainComponent (cache, std::move (state), stateFile, appStart);

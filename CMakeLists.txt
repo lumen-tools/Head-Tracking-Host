@@ -83,6 +83,7 @@ foreach(entry
 endforeach()
 juce_add_binary_data(HeadTrackingHostData SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
+    "${CMAKE_CURRENT_SOURCE_DIR}/icon.png"
     "${HTH_NOTICES}")
 
 target_link_libraries(HeadTrackingHost

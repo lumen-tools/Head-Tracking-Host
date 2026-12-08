@@ -65,29 +65,49 @@ jobs:
           BUILD_RESULT: ${{ needs.build.result }}
         run: |
           TAG="v$(cat VERSION)"
-          if gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
-            # Keep the same version until VERSION is changed: move the tag to the
-            # current commit and replace the files in the existing release.
-            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/$TAG" \
-              -f sha="${GITHUB_SHA}" -F force=true >/dev/null
-            gh release upload "$TAG" artifacts/*/* --clobber --repo "${GITHUB_REPOSITORY}"
-            # Remove files from older builds that this build no longer produces - but only if every
-            # build succeeded, so a failed platform keeps its previous download.
-            if [ "$BUILD_RESULT" != "success" ]; then
-              echo "Not all builds succeeded - keeping existing release files."
-              exit 0
-            fi
-            CURRENT=$(for f in artifacts/*/*; do basename "$f"; done)
-            RELEASE_ID=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/$TAG" --jq .id)
-            gh api "repos/${GITHUB_REPOSITORY}/releases/$RELEASE_ID/assets" --jq '.[] | "\(.id) \(.name)"' |
-              while read -r ID NAME; do
-                if ! grep -qxF "$NAME" <<< "$CURRENT"; then
-                  echo "Removing stale asset $NAME"
-                  gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/$ID"
-                fi
-              done
+          REPO="${GITHUB_REPOSITORY}"
+          # New versions are created as a draft (not public); publish them by hand on GitHub.
+          # Release notes: RELEASE_NOTES.md (if present) plus the download and license hint.
+          NOTES_FILE="$(mktemp)"
+          if [ -f RELEASE_NOTES.md ]; then cat RELEASE_NOTES.md >> "$NOTES_FILE"; echo >> "$NOTES_FILE"; fi
+          echo "Windows: download HeadTrackingHost.exe and run it. Mac: download HeadTrackingHost-macOS.zip, unzip it and open Head Tracking Host.app (see README). Licensed under the AGPL-3.0-or-later; source code: https://github.com/${REPO}" >> "$NOTES_FILE"
+          # Find the release of this version, drafts included (drafts have no tag yet).
+          RELEASE=$(gh api "repos/${REPO}/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | \"\(.id) \(.draft)\"" | head -n 1)
+          if [ -z "$RELEASE" ]; then
+            gh release create "$TAG" artifacts/*/* --draft --target "${GITHUB_SHA}" \
+              --repo "$REPO" --title "Version $(cat VERSION)" --notes-file "$NOTES_FILE"
             exit 0
           fi
-          gh release create "$TAG" artifacts/*/* --target "${GITHUB_SHA}" \
-            --repo "${GITHUB_REPOSITORY}" --title "Version $(cat VERSION)" \
-            --notes "Windows: download HeadTrackingHost.exe and run it. Mac: download HeadTrackingHost-macOS.zip, unzip it and open Head Tracking Host.app (see README). Licensed under the AGPL-3.0-or-later; source code: https://github.com/${GITHUB_REPOSITORY}/tree/${TAG}"
+          RELEASE_ID=${RELEASE%% *}
+          IS_DRAFT=${RELEASE##* }
+          # Same version again: replace the files. A draft gets the new commit and notes; a published
+          # release keeps its notes and its tag is moved to the current commit.
+          if [ "$IS_DRAFT" = "true" ]; then
+            gh api -X PATCH "repos/${REPO}/releases/$RELEASE_ID" -f target_commitish="${GITHUB_SHA}" \
+              -F body=@"$NOTES_FILE" >/dev/null
+          else
+            gh api -X PATCH "repos/${REPO}/git/refs/tags/$TAG" -f sha="${GITHUB_SHA}" -F force=true >/dev/null
+          fi
+          # Upload (replacing files with the same name) through the API, which also works for drafts.
+          UPLOAD_URL=$(gh api "repos/${REPO}/releases/$RELEASE_ID" --jq .upload_url | sed 's/{.*}//')
+          for f in artifacts/*/*; do
+            NAME=$(basename "$f")
+            OLD=$(gh api "repos/${REPO}/releases/$RELEASE_ID/assets" --jq ".[] | select(.name == \"$NAME\") | .id")
+            [ -n "$OLD" ] && gh api -X DELETE "repos/${REPO}/releases/assets/$OLD"
+            gh api -X POST "${UPLOAD_URL}?name=${NAME}" -H "Content-Type: application/octet-stream" \
+              --input "$f" >/dev/null
+          done
+          # Remove files from older builds that this build no longer produces - but only if every
+          # build succeeded, so a failed platform keeps its previous download.
+          if [ "$BUILD_RESULT" != "success" ]; then
+            echo "Not all builds succeeded - keeping existing release files."
+            exit 0
+          fi
+          CURRENT=$(for f in artifacts/*/*; do basename "$f"; done)
+          gh api "repos/${REPO}/releases/$RELEASE_ID/assets" --jq '.[] | "\(.id) \(.name)"' |
+            while read -r ID NAME; do
+              if ! grep -qxF "$NAME" <<< "$CURRENT"; then
+                echo "Removing stale asset $NAME"
+                gh api -X DELETE "repos/${REPO}/releases/assets/$ID"
+              fi
+            done
