@@ -1,9 +1,13 @@
-## What's new in 2.4.0
+## What's new in 2.4.1
+
+- **Tray menu in the Windows look:** right-clicking the tray icon opens a normal Windows menu (*Open* in bold, *Exit*) in the usual Windows size, light or dark like the system's own menus.
+
+## Also in this version (from 2.4.0)
 
 - **Audio settings stay clean:** the chosen output and input always stay selected, whether they are connected or not. No extra marks or hints there; the status line in the main window says everything.
 - **System output hint with its own line:** if Windows or macOS plays to another device than the one Head Tracking Host records, the status shows *No sound from …* with its own dot, also together with *Waiting for: …*.
 
-## Also in this version (from 2.3.1)
+## And from 2.3.1
 
 - **Auto-reconnect audio device** is now on for new save states. If the audio device stops (e.g. when Windows resets the virtual device after you switch the output), the app reopens it after a moment. The switch now reads *(disable when you use FlexASIO)*.
 - **Device not connected:** if the save state's device is missing (e.g. headphones not plugged in), the app no longer switches to another device. It shows *Waiting for: …* and opens the device as soon as it is connected. In *Audio settings...* (HTH Direct) the save state's devices stay selected.

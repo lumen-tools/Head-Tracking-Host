@@ -261,7 +261,7 @@ sound settings.
 **Global (all save states).**
 - **Minimize to tray:** the window's close button hides the app in the system tray (Mac: menu
   bar) and it keeps running. Click the tray icon to open it again; right-click for *Open* and
-  *Exit*.
+  *Exit* (on Windows a normal Windows menu, light or dark like the system).
 - **Start with Windows in tray** (Windows): starts the app with Windows, hidden in the tray.
 - **Exit** quits the app.
 

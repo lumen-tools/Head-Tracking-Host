@@ -11,6 +11,9 @@
 #include "BinaryData.h"
 #include "DirectDevice.h"
 #include "SystemVolume.h"
+#if JUCE_WINDOWS
+ #include "TrayMenu.h"
+#endif
 #include "SaveStates.h"
 
 #include <array>
@@ -4232,6 +4235,18 @@ public:
                     if (onOpen) onOpen();
                     return;
                 }
+               #if JUCE_WINDOWS
+                // Native Windows menu (Windows look and size, light or dark like the system).
+                // Shown after this mouse event has been handled: "Open" removes the tray icon.
+                MessageManager::callAsync ([safe = Component::SafePointer<TrayIcon> (this), open = onOpen, exit = onExit]
+                {
+                    if (safe == nullptr)
+                        return;
+                    const int result = traymenu::show (safe->getWindowHandle(), { L"Open", L"Exit" });
+                    if (result == 1 && open) open();
+                    if (result == 2 && exit) exit();
+                });
+               #else
                 PopupMenu menu;
                 menu.addItem (1, "Open");
                 menu.addItem (2, "Exit");
@@ -4241,6 +4256,7 @@ public:
                     if (result == 1 && open) open();
                     if (result == 2 && exit) exit();
                 });
+               #endif
             }
         };
 
