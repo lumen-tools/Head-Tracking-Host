@@ -1,14 +1,18 @@
-// Head Tracking Host
+// Virtual Surround Host
 // Copyright (C) 2026 lumen-tools and contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// Save states: each one is a single file ("<name>.hthstate", XML) in the folder "Save States"
+// Save states: each one is a single file ("<name>.vshstate", XML) in the folder "Save States"
 // next to the program, holding every setting - plugin and its state, audio device, routing, head
 // tracking, headphone correction, switches. One of them can be marked as the default, which is
 // loaded at every start. Nothing is saved automatically.
 //
-// Besides the save states there is only a cache file ("Head Tracking Host.cache") with the plugin
-// list of the VST3 scan and the startup crash guard - no settings. Deleting it is harmless.
+// Besides the save states there is only a cache file ("Virtual Surround Host.cache") with the plugin
+// list of the VST3 scan, the startup crash guard and the global options. Deleting it is harmless.
+//
+// Up to version 2.x the app was called "Head Tracking Host": its files ("*.hthstate",
+// "Head Tracking Host.cache", the folder "Head Tracking Host" in the user folder) are renamed and
+// converted at the first start of this version (see migrateFromHeadTrackingHost).
 
 #pragma once
 
@@ -22,8 +26,26 @@ namespace states
 {
 using namespace juce;
 
-inline constexpr const char* extension = ".hthstate";
-inline constexpr const char* rootTag = "HeadTrackingHostState";
+inline constexpr const char* appName = "Virtual Surround Host";
+inline constexpr const char* extension = ".vshstate";
+inline constexpr const char* rootTag = "VirtualSurroundHostState";
+inline constexpr const char* directName = "VSH Direct"; // = vsh::DirectAudioType::name
+
+// The names of version 2.x and older (Head Tracking Host).
+inline constexpr const char* oldAppName = "Head Tracking Host";
+inline constexpr const char* oldExtension = ".hthstate";
+inline constexpr const char* oldRootTag = "HeadTrackingHostState";
+inline constexpr const char* oldDirectName = "HTH Direct";
+
+// The fallback folder in the user folder (see baseFolder).
+inline File userFolder (const char* name)
+{
+   #if JUCE_MAC
+    return File::getSpecialLocation (File::userApplicationDataDirectory).getChildFile ("Application Support").getChildFile (name);
+   #else
+    return File::getSpecialLocation (File::userApplicationDataDirectory).getChildFile (name);
+   #endif
+}
 
 // Portable: next to the program (EXE on Windows, .app on the Mac), so copying the folder takes
 // everything along. Falls back to the user folder if that place is not writable (a protected
@@ -35,11 +57,7 @@ inline File baseFolder()
     const bool translocated = app.getFullPathName().contains ("/AppTranslocation/");
     if (! translocated && folder.hasWriteAccess())
         return folder;
-   #if JUCE_MAC
-    return File::getSpecialLocation (File::userApplicationDataDirectory).getChildFile ("Application Support/Head Tracking Host");
-   #else
-    return File::getSpecialLocation (File::userApplicationDataDirectory).getChildFile ("Head Tracking Host");
-   #endif
+    return userFolder (appName);
 }
 
 inline File folder() { return baseFolder().getChildFile ("Save States"); }
@@ -59,8 +77,9 @@ struct Info
 inline std::unique_ptr<XmlElement> readXml (const File& file)
 {
     auto xml = parseXML (file);
-    if (xml == nullptr || ! xml->hasTagName (rootTag))
+    if (xml == nullptr || ! (xml->hasTagName (rootTag) || xml->hasTagName (oldRootTag)))
         return {};
+    xml->setTagName (rootTag);
     return xml;
 }
 
@@ -96,6 +115,13 @@ inline std::unique_ptr<PropertySet> read (const File& file)
         return {};
     auto set = std::make_unique<PropertySet>();
     set->restoreFromXml (*xml);
+    // Audio device saved by version 2.x: the built-in driver was called "HTH Direct".
+    if (auto audio = set->getXmlValue ("audioDevice"))
+        if (audio->getStringAttribute ("deviceType") == oldDirectName)
+        {
+            audio->setAttribute ("deviceType", directName);
+            set->setValue ("audioDevice", audio.get());
+        }
     return set;
 }
 
@@ -134,10 +160,10 @@ inline void setDefault (const File& file)
 inline std::unique_ptr<PropertiesFile> openCache()
 {
     PropertiesFile::Options o;
-    o.applicationName = "Head Tracking Host";
+    o.applicationName = appName;
     o.storageFormat = PropertiesFile::storeAsXML;
     o.millisecondsBeforeSaving = 0;
-    const auto file = baseFolder().getChildFile ("Head Tracking Host.cache");
+    const auto file = baseFolder().getChildFile (String (appName) + ".cache");
     file.getParentDirectory().createDirectory();
     return std::make_unique<PropertiesFile> (file, o);
 }
@@ -147,18 +173,16 @@ inline std::unique_ptr<PropertiesFile> openCache()
 // plugin, five headphone correction slots, the plugin list). On the first start of this version
 // it becomes the save state "Default" (with the plugin that was loaded last and the headphone
 // correction that was chosen); the plugin list moves to the cache. The old files are removed.
+// (The user folder may already have been renamed to "Virtual Surround Host", see
+// migrateFromHeadTrackingHost, so both are looked at.)
 inline File oldSettingsFile()
 {
-    const auto portable = baseFolder().getChildFile ("Head Tracking Host.settings");
-    if (portable.existsAsFile())
-        return portable;
-    PropertiesFile::Options o;
-    o.applicationName     = "Head Tracking Host";
-    o.folderName          = "Head Tracking Host";
-    o.filenameSuffix      = ".settings";
-    o.osxLibrarySubFolder = "Application Support";
-    const auto user = o.getDefaultFile();
-    return user.existsAsFile() ? user : File();
+    const String name = String (oldAppName) + ".settings";
+    for (auto& f : { baseFolder().getChildFile (name), userFolder (appName).getChildFile (name),
+                     userFolder (oldAppName).getChildFile (name) })
+        if (f.existsAsFile())
+            return f;
+    return {};
 }
 
 inline void migrateOldSettings (PropertiesFile& cache)
@@ -168,7 +192,7 @@ inline void migrateOldSettings (PropertiesFile& cache)
         return;
 
     PropertiesFile::Options o;
-    o.applicationName = "Head Tracking Host";
+    o.applicationName = oldAppName;
     PropertiesFile old (oldFile, o);
 
     // Conversions older versions did at startup.
@@ -227,6 +251,46 @@ inline void migrateOldSettings (PropertiesFile& cache)
         oldFile.deleteFile();
         for (auto name : { "Head Tracking Host AutoEq index.md", "Head Tracking Host AutoEq recommended.md" })
             oldFile.getSiblingFile (name).deleteFile();
+    }
+}
+
+//==============================================================================
+// Version 3.0 renamed the app from "Head Tracking Host" to "Virtual Surround Host". At every
+// start (before the cache is opened), files left by the old version are taken over, so updating
+// is just putting the new program next to the old files:
+// - the folder "Head Tracking Host" in the user folder (used when the program's folder is not
+//   writable) becomes "Virtual Surround Host",
+// - "Head Tracking Host.cache" becomes "Virtual Surround Host.cache" (plugin list, options),
+// - every "<name>.hthstate" becomes "<name>.vshstate" (with "HTH Direct" -> "VSH Direct").
+// Nothing is overwritten: if a file with the new name already exists, the old one is kept.
+inline void migrateFromHeadTrackingHost()
+{
+    const auto oldUser = userFolder (oldAppName);
+    const auto newUser = userFolder (appName);
+    if (oldUser.isDirectory() && ! newUser.exists())
+        oldUser.moveFileTo (newUser);
+
+    for (auto& base : { baseFolder(), newUser })
+    {
+        if (! base.isDirectory())
+            continue;
+        const auto oldCache = base.getChildFile (String (oldAppName) + ".cache");
+        const auto newCache = base.getChildFile (String (appName) + ".cache");
+        if (oldCache.existsAsFile() && ! newCache.exists())
+            oldCache.moveFileTo (newCache);
+
+        const auto states = base.getChildFile ("Save States");
+        for (auto& f : states.findChildFiles (File::findFiles, false, String ("*") + oldExtension))
+        {
+            const auto target = f.withFileExtension (extension);
+            if (target.exists())
+                continue;
+            auto set = read (f);
+            if (set == nullptr)
+                continue; // not a save state - left alone
+            if (write (target, *set, isDefault (f)) && readXml (target) != nullptr)
+                f.deleteFile();
+        }
     }
 }
 } // namespace states

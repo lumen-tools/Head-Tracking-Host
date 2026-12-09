@@ -6,7 +6,7 @@
 set(file "${JUCE_SOURCE}/modules/juce_audio_processors_headless/format_types/juce_VST3PluginFormatImpl.h")
 file(READ "${file}" text)
 
-if(text MATCHES "HTH_SHELL_INDEX_FIX")
+if(text MATCHES "VSH_SHELL_INDEX_FIX" OR text MATCHES "HTH_SHELL_INDEX_FIX") # HTH_: older builds
     return()
 endif()
 
@@ -30,7 +30,7 @@ replace_once([[
         if (result.classIndex == numClasses)
             return {};
 
-        // HTH_SHELL_INDEX_FIX: remember the class by its ID, not only by its position.
+        // VSH_SHELL_INDEX_FIX: remember the class by its ID, not only by its position.
         {
             PClassInfo info{};
             if (factory->getClassInfo (result.classIndex, &info) == kResultOk)
@@ -49,7 +49,7 @@ replace_once([[
 ]] [[
     Steinberg::int32 getClassIndex() const
     {
-        // HTH_SHELL_INDEX_FIX: shells may reorder their classes; find the class by its ID again.
+        // VSH_SHELL_INDEX_FIX: shells may reorder their classes; find the class by its ID again.
         auto factory = getPluginFactory();
 
         if (hasClassCid && factory != nullptr)

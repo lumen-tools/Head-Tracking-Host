@@ -1,4 +1,4 @@
-// Head Tracking Host
+// Virtual Surround Host
 // Copyright (C) 2026 lumen-tools and contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
@@ -31,7 +31,7 @@
 #include <memory>
 #include <vector>
 
-namespace hth
+namespace vsh
 {
 using namespace juce;
 
@@ -618,7 +618,7 @@ private:
 class DirectAudioType : public AudioIODeviceType, private AudioIODeviceType::Listener
 {
 public:
-    static constexpr const char* name = "HTH Direct";
+    static constexpr const char* name = "VSH Direct";
 
     static std::unique_ptr<AudioIODeviceType> createSystemType()
     {
@@ -729,4 +729,4 @@ private:
     StringArray loopbackInputs;
    #endif
 };
-} // namespace hth
+} // namespace vsh

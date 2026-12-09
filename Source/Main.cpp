@@ -1,4 +1,4 @@
-// Head Tracking Host
+// Virtual Surround Host
 // Copyright (C) 2026 lumen-tools and contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
@@ -460,8 +460,8 @@ public:
        #endif
         // Virtual device in, headphones out, with clock drift correction - no ASIO driver or
         // aggregate device needed. Listed first, so it is the default for a new setup.
-        if (auto system = hth::DirectAudioType::createSystemType())
-            types.insert (0, new hth::DirectAudioType (std::move (system)));
+        if (auto system = vsh::DirectAudioType::createSystemType())
+            types.insert (0, new vsh::DirectAudioType (std::move (system)));
     }
 };
 
@@ -1139,9 +1139,23 @@ void fitWindowToScreen (Component& window)
 // Global options (not part of a save state): kept in the app's cache file.
 #if JUCE_WINDOWS
 // "Start with Windows in tray": an entry in the user's autostart list that starts the app hidden.
+const String runKey ("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\");
+
+// The entry of version 2.x ("Head Tracking Host", pointing at the old program) is removed.
+// Returns true if there was one, so the option stays on after updating.
+inline bool removeOldAutostart()
+{
+    const auto oldKey = runKey + "Head Tracking Host";
+    if (! WindowsRegistry::valueExists (oldKey))
+        return false;
+    WindowsRegistry::deleteValue (oldKey);
+    return true;
+}
+
 inline void setStartWithWindows (bool on)
 {
-    const String key ("HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\Head Tracking Host");
+    removeOldAutostart();
+    const String key (runKey + "Virtual Surround Host");
     if (on)
         WindowsRegistry::setValue (key, "\"" + File::getSpecialLocation (File::currentExecutableFile).getFullPathName() + "\" --tray");
     else
@@ -1150,10 +1164,20 @@ inline void setStartWithWindows (bool on)
 #elif JUCE_MAC
 // "Start at login in menu bar": a launch agent in ~/Library/LaunchAgents that opens the app at login,
 // hidden in the menu bar.
+// The launch agent of version 2.x ("Head Tracking Host", opening the old app) is removed.
+// Returns true if there was one, so the option stays on after updating.
+inline bool removeOldAutostart()
+{
+    const auto oldAgent = File::getSpecialLocation (File::userHomeDirectory)
+                              .getChildFile ("Library/LaunchAgents/io.github.lumen-tools.head-tracking-host.plist");
+    return oldAgent.existsAsFile() && oldAgent.deleteFile();
+}
+
 inline void setStartWithWindows (bool on)
 {
+    removeOldAutostart();
     const auto agent = File::getSpecialLocation (File::userHomeDirectory)
-                           .getChildFile ("Library/LaunchAgents/io.github.lumen-tools.head-tracking-host.plist");
+                           .getChildFile ("Library/LaunchAgents/io.github.lumen-tools.virtual-surround-host.plist");
     if (! on)
     {
         agent.deleteFile();
@@ -1168,7 +1192,7 @@ inline void setStartWithWindows (bool on)
     agent.replaceWithText ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                            "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
                            "<plist version=\"1.0\">\n<dict>\n"
-                           "    <key>Label</key>\n    <string>io.github.lumen-tools.head-tracking-host</string>\n"
+                           "    <key>Label</key>\n    <string>io.github.lumen-tools.virtual-surround-host</string>\n"
                            "    <key>ProgramArguments</key>\n    <array>\n"
                            "        <string>/usr/bin/open</string>\n        <string>-a</string>\n"
                            "        <string>" + escape (app) + "</string>\n"
@@ -1269,9 +1293,9 @@ public:
         autostartButton.getProperties().set ("switch", true);
         autostartButton.setToggleState (cache.getBoolValue ("startWithWindows", false), dontSendNotification);
         #if JUCE_MAC
-        autostartButton.setTooltip ("Start Head Tracking Host when you log in, hidden in the menu bar.");
+        autostartButton.setTooltip ("Start Virtual Surround Host when you log in, hidden in the menu bar.");
         #else
-        autostartButton.setTooltip ("Start Head Tracking Host with Windows, hidden in the system tray.");
+        autostartButton.setTooltip ("Start Virtual Surround Host with Windows, hidden in the system tray.");
         #endif
         autostartButton.onClick = [this]
         {
@@ -1281,7 +1305,7 @@ public:
         };
        #endif
         sidebar.addAndMakeVisible (exitButton);
-        exitButton.setTooltip ("Quit Head Tracking Host.");
+        exitButton.setTooltip ("Quit Virtual Surround Host.");
         exitButton.onClick = [] { JUCEApplication::getInstance()->systemRequestedQuit(); };
 
         // (portLabel drawn by the sidebar)
@@ -1337,7 +1361,7 @@ public:
         volumeFollowButton.getProperties().set ("switch", true);
         volumeFollowButton.setToggleState (settings->getBoolValue ("volumeKeysFollow", true), dontSendNotification);
         volumeFollowButton.setTooltip ("The system volume (keys, slider) changes "
-                                       "the virtual device you play into. With this on, Head Tracking Host passes it on to "
+                                       "the virtual device you play into. With this on, Virtual Surround Host passes it on to "
                                        "the output device (your headphones), so you don't have to change the headphones' "
                                        "volume in the sound settings. When switched on, the virtual device first takes "
                                        "over the headphones' current volume, so nothing gets louder.");
@@ -1583,7 +1607,7 @@ public:
         stateBox.setColour (ComboBox::textColourId, name.isNotEmpty() ? ui::label : ui::secondary);
         if (auto* window = dynamic_cast<DocumentWindow*> (getTopLevelComponent()))
         {
-            const auto title = String ("Head Tracking Host - ") + (name.isNotEmpty() ? name : String ("No save state"))
+            const auto title = String ("Virtual Surround Host - ") + (name.isNotEmpty() ? name : String ("No save state"))
                              + (dirty ? " *" : "");
             if (window->getName() != title)
                 window->setName (title);
@@ -2673,7 +2697,7 @@ private:
             {
                 auto present = [type] (const String& name, bool forInput)
                 {
-                    if (auto* direct = dynamic_cast<hth::DirectAudioType*> (type))
+                    if (auto* direct = dynamic_cast<vsh::DirectAudioType*> (type))
                         return direct->isConnected (name, forInput); // its lists keep missing devices
                     return type->getDeviceNames (forInput).contains (name);
                 };
@@ -2692,7 +2716,7 @@ private:
     }
 
     // While a wanted device is missing, no other device is used: the app waits for it and opens
-    // it as soon as it is connected. The missing devices stay in HTH Direct's lists, marked.
+    // it as soon as it is connected. The missing devices stay in VSH Direct's lists, marked.
     void updateWaitingForDevice()
     {
         if (updatingDevice)
@@ -2701,15 +2725,15 @@ private:
         StringArray outs, ins;
         const auto missing = missingWantedDevices (&outs, &ins);
         for (auto* type : deviceManager.getAvailableDeviceTypes())
-            if (auto* direct = dynamic_cast<hth::DirectAudioType*> (type))
+            if (auto* direct = dynamic_cast<vsh::DirectAudioType*> (type))
                 direct->setMissingDevices (outs, ins);
 
         auto* current = deviceManager.getCurrentAudioDevice();
-        const bool placeholder = dynamic_cast<hth::PlaceholderDevice*> (current) != nullptr;
+        const bool placeholder = dynamic_cast<vsh::PlaceholderDevice*> (current) != nullptr;
         if (! missing.isEmpty())
         {
             // JUCE switches to the system's devices when the open device disappears: undo that and
-            // open the wanted devices again - with HTH Direct that gives a placeholder that keeps
+            // open the wanted devices again - with VSH Direct that gives a placeholder that keeps
             // them selected in Audio settings (other types simply stay closed).
             if (! placeholder)
                 openPlaceholder (outs, ins);
@@ -2732,14 +2756,14 @@ private:
         }
     }
 
-    // HTH Direct: opens the wanted devices even though one is missing - that gives a placeholder
+    // VSH Direct: opens the wanted devices even though one is missing - that gives a placeholder
     // that keeps them selected in Audio settings. Nothing else is opened meanwhile.
     void openPlaceholder (const StringArray&, const StringArray&)
     {
         auto xml = wantedDeviceXml();
         if (deviceManager.getCurrentAudioDevice() != nullptr)
             deviceManager.closeAudioDevice(); // e.g. the system's devices JUCE switched to
-        if (xml != nullptr && xml->getStringAttribute ("deviceType") == hth::DirectAudioType::name)
+        if (xml != nullptr && xml->getStringAttribute ("deviceType") == vsh::DirectAudioType::name)
             deviceManager.initialise (microphoneDenied ? 0 : 16, 16, xml.get(), false);
     }
 
@@ -3124,20 +3148,20 @@ private:
         checkFeedback();
     }
 
-    // HTH Direct records a device; if the system plays to another one, nothing arrives. Checked
+    // VSH Direct records a device; if the system plays to another one, nothing arrives. Checked
     // every two seconds: routingRecorded is set (with the system's output) only on a mismatch.
     void updateRouting()
     {
         routingSystemOutput = {};
         routingRecorded = {};
         auto xml = wantedDeviceXml();
-        if (xml == nullptr || xml->getStringAttribute ("deviceType") != hth::DirectAudioType::name)
+        if (xml == nullptr || xml->getStringAttribute ("deviceType") != vsh::DirectAudioType::name)
             return;
         auto recorded = xml->getStringAttribute ("audioInputDeviceName");
        #if JUCE_WINDOWS
-        if (! recorded.endsWith (hth::LoopbackDevice::suffix))
+        if (! recorded.endsWith (vsh::LoopbackDevice::suffix))
             return; // a real input (microphone, interface): not about the system's output
-        recorded = recorded.dropLastCharacters ((int) strlen (hth::LoopbackDevice::suffix));
+        recorded = recorded.dropLastCharacters ((int) strlen (vsh::LoopbackDevice::suffix));
        #endif
         if (recorded.isEmpty() || sysvol::hearsDefaultOutput (recorded.toStdString()))
             return;
@@ -3202,7 +3226,7 @@ private:
         else if (microphoneDenied)
         {
             c = red; status = "No access to audio input";
-            detail = "Allow it in System Settings > Privacy & Security > Microphone > Head Tracking Host, then restart.";
+            detail = "Allow it in System Settings > Privacy & Security > Microphone > Virtual Surround Host, then restart.";
         }
         else if (waitingForDevice.isNotEmpty())
         {
@@ -3856,7 +3880,7 @@ private:
             return String();
         };
 
-        const String sourceUrl ("https://github.com/lumen-tools/Head-Tracking-Host");
+        const String sourceUrl ("https://github.com/lumen-tools/Virtual-Surround-Host");
         String text;
         text << JUCE_APPLICATION_NAME_STRING << " " << JUCE_APPLICATION_VERSION_STRING << "\n"
              << "Copyright (C) 2026 lumen-tools and contributors\n\n"
@@ -3869,7 +3893,7 @@ private:
              << "Source code: " << sourceUrl << "\n\n"
              << "Third-party software in this program\n"
              << "  - JUCE 8 (AGPLv3), modified at build time: VST3 shell plugins (e.g. Waves WaveShell) are\n"
-                "    looked up by class ID (see cmake/PatchJuceVst3ShellIndex.cmake, marked HTH_SHELL_INDEX_FIX)\n"
+                "    looked up by class ID (see cmake/PatchJuceVst3ShellIndex.cmake, marked VSH_SHELL_INDEX_FIX)\n"
              << "  - VST3 SDK (MIT), ASIO SDK (GPLv3), FLAC and Ogg Vorbis (BSD), HarfBuzz (Old MIT),\n"
                 "    SheenBidi (Apache 2.0), libpng and zlib (zlib licences), jpeglib (IJG licence)\n"
              << "  - This software is based in part on the work of the Independent JPEG Group.\n\n"
@@ -3916,7 +3940,7 @@ private:
 
         DialogWindow::LaunchOptions o;
         o.content.setOwned (new AboutContent (text, sourceUrl));
-        o.dialogTitle = "About Head Tracking Host";
+        o.dialogTitle = "About Virtual Surround Host";
         o.dialogBackgroundColour = panel;
         o.escapeKeyTriggersCloseButton = true;
         o.useNativeTitleBar = true;
@@ -4142,7 +4166,7 @@ public:
 };
 
 //==============================================================================
-class HeadTrackingHostApp : public JUCEApplication
+class VirtualSurroundHostApp : public JUCEApplication
 {
 public:
     const String getApplicationName() override    { return JUCE_APPLICATION_NAME_STRING; }
@@ -4161,6 +4185,7 @@ public:
             return;
         }
         LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
+        states::migrateFromHeadTrackingHost(); // files of version 2.x (Head Tracking Host) -> new names
         cache = states::openCache();
         states::migrateOldSettings (*cache);   // settings of version 2.1 and older -> save state "Default"
 
@@ -4170,6 +4195,8 @@ public:
         if (state == nullptr)
             stateFile = File(); // unreadable: standard settings, not saved in a save state
        #if JUCE_WINDOWS || JUCE_MAC
+        if (removeOldAutostart())               // autostart of version 2.x: carried over to this program
+            cache->setValue ("startWithWindows", true);
         if (cache->getBoolValue ("startWithWindows", false))
             setStartWithWindows (true); // keeps the autostart entry pointing at this program
        #endif
@@ -4330,7 +4357,7 @@ public:
             {
                 const auto icon = ImageCache::getFromMemory (BinaryData::icon_png, BinaryData::icon_pngSize);
                 setIconImage (icon, menuBarTemplate (icon));
-                setIconTooltip ("Head Tracking Host");
+                setIconTooltip ("Virtual Surround Host");
             }
 
             void mouseDown (const MouseEvent& e) override
@@ -4414,4 +4441,4 @@ private:
     std::unique_ptr<MainWindow> mainWindow;
 };
 
-START_JUCE_APPLICATION (HeadTrackingHostApp)
+START_JUCE_APPLICATION (VirtualSurroundHostApp)

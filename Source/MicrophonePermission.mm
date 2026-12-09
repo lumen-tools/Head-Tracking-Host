@@ -1,4 +1,4 @@
-// Head Tracking Host - macOS microphone permission
+// Virtual Surround Host - macOS microphone permission
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
 // Asks macOS for audio input access once, before any audio device is opened. Without this,

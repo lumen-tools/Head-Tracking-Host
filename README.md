@@ -1,27 +1,34 @@
-# Head Tracking Host
+# Virtual Surround Host (VSH)
 
-**A small, portable VST3 host for mixroom plugins on headphones, with head tracking and headphone
-correction.**
+**Virtual surround for headphones: a small, portable VST3 host that runs binaural room / speaker
+simulation plugins system-wide, with headphone correction and optional head tracking.**
 
 Load a binaural room or speaker simulation plugin (e.g. APL Virtuoso, dearVR MONITOR, Waves Abbey
-Road Studio 3), send your system audio through it and let your head tracker turn the virtual room.
-No DAW, no HeSuVi, no complicated routing inside the plugin.
+Road Studio 3) and send your whole system audio through it – games, music and films in 7.1 sound
+like real speakers in a room. No DAW, no HeSuVi, no complicated routing inside the plugin.
+
+**Head tracking is optional.** Virtual surround works without any head tracker. If you have one,
+the app can additionally turn the virtual room with your head movements.
 
 ```
 Games / music / video (7.1)
-   └─► virtual audio device ─► Head Tracking Host ─► VST3 plugin ─► headphone correction ─► headphones
-                                       ▲
-       head tracker ── OSC (/SceneRotator/yaw, /pitch, /roll) ──┘
+   └─► virtual audio device ─► Virtual Surround Host ─► VST3 plugin ─► headphone correction ─► headphones
+                                          ▲
+       head tracker (optional) ── OSC (/SceneRotator/yaw, /pitch, /roll) ──┘
 ```
+
+> **Formerly "Head Tracking Host" (HTH).** Version 3.0 renamed the app; everything works as before.
+> See [Updating from Head Tracking Host](#updating-from-head-tracking-host).
 
 ## Features
 
+- **System-wide virtual surround:** everything your computer plays goes through the plugin.
 - **Hosts any VST3 plugin** – including plugins inside shell files such as Waves' WaveShell.
-- **Head tracking via OSC** in the open IEM SceneRotator format (yaw/pitch/roll). The app turns the plugin's own
+- **Optional head tracking via OSC** in the open IEM SceneRotator format (yaw/pitch/roll). The app turns the plugin's own
   yaw / pitch / roll parameters, so it works with any plugin that has such controls.
 - **Headphone correction** with profiles from the [AutoEq](https://github.com/jaakkopasanen/AutoEq)
   database – zero latency, also usable on its own as a system-wide headphone EQ.
-- **HTH Direct:** connects the virtual audio device to your headphones by itself – no FlexASIO, no
+- **VSH Direct:** connects the virtual audio device to your headphones by itself – no FlexASIO, no
   aggregate device. It keeps both devices in sync (clock drift correction), so there are no
   clicks after a few minutes of playback.
 - **Volume keys work:** the system volume (keys, slider) controls your headphones.
@@ -37,7 +44,7 @@ Games / music / video (7.1)
 | | Windows 10/11 | macOS (Apple Silicon and Intel) |
 |---|---|---|
 | Virtual audio device | [VB-Audio HiFi-Cable](https://vb-audio.com/Cable/) | [BlackHole 16ch](https://existential.audio/blackhole/) |
-| Audio driver | none – built in (**HTH Direct**) | none – built in (**HTH Direct**) |
+| Audio driver | none – built in (**VSH Direct**) | none – built in (**VSH Direct**) |
 | Plugin | a binaural / speaker simulation plugin as **VST3** | same |
 | Head tracker (optional) | anything that sends the **IEM SceneRotator** OSC format | same |
 
@@ -57,11 +64,30 @@ Get the latest version from **[Releases](../../releases)**:
 
 | System | File |
 |---|---|
-| Windows 10/11 | `HeadTrackingHost.exe` |
-| macOS | `HeadTrackingHost-macOS.zip` |
+| Windows 10/11 | `VirtualSurroundHost.exe` |
+| macOS | `VirtualSurroundHost-macOS.zip` |
 
-Put the program in **its own folder** – its settings file is stored next to it. To update, just
+Put the program in **its own folder** – its save states are stored next to it. To update, just
 replace the EXE or app; your settings stay.
+
+### Updating from Head Tracking Host
+
+Up to version 2.x the app was called **Head Tracking Host**. To update, put the new program into
+the **same folder** as the old one (Windows: `VirtualSurroundHost.exe` next to `HeadTrackingHost.exe`;
+Mac: `Virtual Surround Host.app` next to `Head Tracking Host.app`) and start it. At the first start
+it takes over everything by itself:
+
+- save states `<name>.hthstate` become `<name>.vshstate` (the default stays the default),
+- `Head Tracking Host.cache` becomes `Virtual Surround Host.cache` (plugin list – no rescan –
+  and the global options),
+- the audio device type **HTH Direct** becomes **VSH Direct**,
+- *Start with Windows* / *Start at login* is moved to the new program,
+- the fallback folder `Head Tracking Host` in your user folder becomes `Virtual Surround Host`.
+
+Nothing is overwritten: if a file with the new name already exists, the old file is kept. After
+that you can delete the old program (`HeadTrackingHost.exe` or `Head Tracking Host.app`).
+**Mac:** the app has a new name, so macOS asks once more for the microphone (and system audio)
+permission.
 
 The app is not commercially code-signed, so the system warns once:
 - **Windows:** SmartScreen → *More info* → *Run anyway*.
@@ -77,10 +103,10 @@ The app is not commercially code-signed, so the system warns once:
 4. In its *Properties → Advanced*, set the **same sample rate as your headphones** (e.g. 24 bit,
    48000 Hz). Set your headphones to that rate too.
 
-**2. Head Tracking Host**
+**2. Virtual Surround Host**
 1. Start the app and pick your plugin from the **Plugin** list (or **Browse...**).
 2. **Audio settings...**:
-   - Audio device type **HTH Direct**
+   - Audio device type **VSH Direct**
    - Output: **your headphones**
    - Input: **Hi-Fi Cable Input (VB-Audio Hi-Fi Cable) [Loopback]**
    - Active input channels: all four pairs, **IN 0 + 1** to **IN 6 + 7**
@@ -90,12 +116,12 @@ The app is not commercially code-signed, so the system warns once:
    surrounds in swapped order. This is the default on Windows; otherwise click **Channels** →
    **Swap side/rear (Windows)**.
 
-HTH Direct records what is played into *Hi-Fi Cable Input* and plays the result on your
-headphones. The two devices run on their own clocks, which drift apart slowly; HTH Direct keeps
+VSH Direct records what is played into *Hi-Fi Cable Input* and plays the result on your
+headphones. The two devices run on their own clocks, which drift apart slowly; VSH Direct keeps
 them in sync (with an inaudible, tiny speed adjustment), so there are no clicks after a few
 minutes of playback.
 
-Then continue with [Head tracking](#head-tracking).
+Then continue with [Head tracking](#head-tracking-optional).
 
 <details>
 <summary><b>Alternative: FlexASIO</b> (the setup required up to version 2.0.x – still works)</summary>
@@ -108,7 +134,7 @@ Then continue with [Head tracking](#head-tracking).
    **your headphones**, channels **8** (input) and **2** (output). Leave buffer size, latency
    and the WASAPI exclusive options unset. *Save to default*.
 
-**3. Head Tracking Host**
+**3. Virtual Surround Host**
 1. **Audio settings...**: type **ASIO**, device **FlexASIO**, sample rate as your headphones,
    buffer size e.g. 256. Enable the inputs **IN 0 – IN 7**.
 2. Set **Input** to **7.1 (8 channels)** and check that **Channels** shows *side/rear swapped*
@@ -117,9 +143,9 @@ Then continue with [Head tracking](#head-tracking).
    don't have to start playback before opening the app.
 
 FlexASIO does not correct clock drift between its input and output device, so you may hear a
-click every few minutes. HTH Direct avoids this.
+click every few minutes. VSH Direct avoids this.
 
-**No sound with FlexASIO? Restart Head Tracking Host.** FlexASIO only starts while audio comes in.
+**No sound with FlexASIO? Restart Virtual Surround Host.** FlexASIO only starts while audio comes in.
 At program start, *FlexASIO start sound* takes care of that. *Auto-reconnect audio device* does
 not work with FlexASIO: its attempts play no start sound, so FlexASIO does not start and the
 attempts fail one after another – turn it off when you use FlexASIO.
@@ -134,11 +160,11 @@ attempts fail one after another – turn it off when you use FlexASIO.
    it to the **same sample rate as your headphones**.
 3. Choose **BlackHole 16ch** as sound output in *System Settings → Sound*.
 
-**2. Head Tracking Host**
+**2. Virtual Surround Host**
 1. Start the app and allow **microphone access** (otherwise no audio arrives from BlackHole).
 2. Pick your plugin from the **Plugin** list (or **Browse...**).
 3. **Audio settings...**:
-   - Audio device type **HTH Direct**
+   - Audio device type **VSH Direct**
    - Output: **your headphones**
    - Input: **BlackHole 16ch**
    - **8 inputs** active
@@ -156,13 +182,15 @@ attempts fail one after another – turn it off when you use FlexASIO.
 
 </details>
 
-## Head tracking
+## Head tracking (optional)
+
+Skip this section if you have no head tracker – virtual surround works without it.
 
 1. Start your head tracker app. With Supperware: connect the tracker, open Bridgehead, choose the
    profile **IEM Scene Rotator YPR** (port 9000), tracking rate 25 Hz or higher.
 2. Close other programs that listen on the same port (e.g. a plugin's standalone app with its
    own OSC head tracking).
-3. In Head Tracking Host turn on **Head tracking** (off by default) and keep **OSC port** at 9000.
+3. In Virtual Surround Host turn on **Head tracking** (off by default) and keep **OSC port** at 9000.
    **Head indicator** (also off by default) shows the received angles.
 4. For **Yaw**, **Pitch** and **Roll** choose the matching plugin parameters
    (APL Virtuoso: *HT Yaw*, *HT Pitch*, *HT Roll*). If the plugin only has one rotation control,
@@ -194,10 +222,10 @@ none is loaded. The name is also shown in the window title.
   Without a default, the app starts with the standard settings.
 - **Choosing another plugin** opens it with its own default settings. To keep a plugin's settings,
   save them in a save state.
-- **Backups:** every save state is a single file (`<name>.hthstate`) in the folder **Save States**
+- **Backups:** every save state is a single file (`<name>.vshstate`) in the folder **Save States**
   next to the program. Copy these files to back them up or to move them to another computer.
 
-When you start version 2.2 for the first time, your previous settings become the save state
+When you update from version 2.1 or older, your previous settings become the save state
 **Default** (with the plugin that was loaded last and the headphone correction that was chosen).
 
 ### Plugin, input and output
@@ -255,10 +283,10 @@ shows *Audio device stopped* – click **Audio settings...** to reconnect.
 
 **Device not connected.** If the device of the save state is missing (e.g. headphones not plugged
 in), the app does **not** switch to another device. The status shows *Waiting for: …* and the device
-is opened automatically as soon as it is connected. In *Audio settings...* (HTH Direct) the save
+is opened automatically as soon as it is connected. In *Audio settings...* (VSH Direct) the save
 state's devices stay selected, whether they are connected or not.
 
-**System output.** With HTH Direct the app records a device (e.g. *Hi-Fi Cable Input* or BlackHole).
+**System output.** With VSH Direct the app records a device (e.g. *Hi-Fi Cable Input* or BlackHole).
 If Windows or macOS plays to another device, nothing arrives; the status then shows *No sound from
 …* and names the device the system plays to. Choose the recorded device as output in the system
 sound settings.
@@ -286,7 +314,7 @@ sound settings.
 
 ## HeSuVi presets (X-MCFX)
 
-HeSuVi HRIRs (14-channel WAVs, e.g. from the HRTF Database on Airtable) can be used in Head Tracking
+HeSuVi HRIRs (14-channel WAVs, e.g. from the HRTF Database on Airtable) can be used in Virtual Surround
 Host with the free [X-MCFX](https://angelofarina.it/X-MCFX.htm) convolver. X-MCFX needs them in its
 own matrix format; [tools/hesuvi-to-xmcfx.html](tools/hesuvi-to-xmcfx.html) converts them.
 
@@ -294,7 +322,7 @@ own matrix format; [tools/hesuvi-to-xmcfx.html](tools/hesuvi-to-xmcfx.html) conv
    uploaded).
 2. Drop the HeSuVi WAVs (or a ZIP) on it and save the converted WAV. The file stores its channel
    count, so X-MCFX does not ask for it.
-3. Install X-MCFX and load `X-MCFX-Convolver_8x2` in Head Tracking Host with **Input 7.1**. In
+3. Install X-MCFX and load `X-MCFX-Convolver_8x2` in Virtual Surround Host with **Input 7.1**. In
    X-MCFX choose the folder with the converted WAVs and pick one.
 4. Set **Channels** to *Swap side/rear*, as with most other plugins, and check the result with the
    speaker test of Windows or Audio MIDI Setup.
@@ -317,12 +345,12 @@ possible with HeSuVi files – they are fixed to one head position.
 
 **Files.** Next to the program:
 - **Save States** – one file per save state (see [Save states](#save-states)).
-- `Head Tracking Host.cache` – the plugin list of the VST3 scan, the safe-start check and the
+- `Virtual Surround Host.cache` – the plugin list of the VST3 scan, the safe-start check and the
   global options (tray, start with Windows). Deleting it is harmless (the plugins are scanned
   again, the global options are reset).
 
-If that folder is not writable, `%APPDATA%\Head Tracking Host` (Windows) or
-`~/Library/Application Support/Head Tracking Host` (Mac) is used instead.
+If that folder is not writable, `%APPDATA%\Virtual Surround Host` (Windows) or
+`~/Library/Application Support/Virtual Surround Host` (Mac) is used instead.
 
 ## Building from source
 
@@ -336,11 +364,11 @@ cmake --build build --config Release
 
 ## License
 
-Head Tracking Host is free software under the **GNU Affero General Public License v3.0 or later**
+Virtual Surround Host is free software under the **GNU Affero General Public License v3.0 or later**
 – see [LICENSE](LICENSE). Third-party software and its licenses are listed in
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and shown in the app under **About & licenses**.
 
-Head Tracking Host is an independent project and is not affiliated with or endorsed by Supperware,
+Virtual Surround Host is an independent project and is not affiliated with or endorsed by Supperware,
 APL, Waves, Dear Reality, Sennheiser, VB-Audio, Steinberg or any other company mentioned here. VST
 and ASIO are trademarks of Steinberg Media Technologies GmbH; all other names belong to their
 respective owners.

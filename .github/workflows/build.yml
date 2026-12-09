@@ -15,9 +15,9 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            artifact: HeadTrackingHost-Windows
+            artifact: VirtualSurroundHost-Windows
           - os: macos-latest
-            artifact: HeadTrackingHost-macOS
+            artifact: VirtualSurroundHost-macOS
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -28,7 +28,7 @@ jobs:
           cmake -S . -B build -A x64
           cmake --build build --config Release --parallel
           mkdir out
-          copy "build\HeadTrackingHost_artefacts\Release\Head Tracking Host.exe" "out\HeadTrackingHost.exe"
+          copy "build\VirtualSurroundHost_artefacts\Release\Virtual Surround Host.exe" "out\VirtualSurroundHost.exe"
         shell: cmd
 
       - name: Build macOS app (Apple Silicon + Intel)
@@ -36,9 +36,9 @@ jobs:
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --config Release --parallel 4
-          APP="build/HeadTrackingHost_artefacts/Release/Head Tracking Host.app"
+          APP="build/VirtualSurroundHost_artefacts/Release/Virtual Surround Host.app"
           # Sign the whole bundle (ad-hoc) so macOS can remember the microphone permission.
-          codesign --force --deep --sign - --identifier io.github.lumen-tools.head-tracking-host "$APP"
+          codesign --force --deep --sign - --identifier io.github.lumen-tools.virtual-surround-host "$APP"
           codesign --verify --deep --strict --verbose=2 "$APP"
           codesign -d --requirements - "$APP"
           plutil -p "$APP/Contents/Info.plist" | grep -i -E "NSMicrophoneUsageDescription|CFBundleIdentifier"
@@ -70,7 +70,7 @@ jobs:
           # Release notes: RELEASE_NOTES.md (if present) plus the download and license hint.
           NOTES_FILE="$(mktemp)"
           if [ -f RELEASE_NOTES.md ]; then cat RELEASE_NOTES.md >> "$NOTES_FILE"; echo >> "$NOTES_FILE"; fi
-          echo "Windows: download HeadTrackingHost.exe and run it. Mac: download HeadTrackingHost-macOS.zip, unzip it and open Head Tracking Host.app (see README). Licensed under the AGPL-3.0-or-later; source code: https://github.com/${REPO}" >> "$NOTES_FILE"
+          echo "Windows: download VirtualSurroundHost.exe and run it. Mac: download VirtualSurroundHost-macOS.zip, unzip it and open Virtual Surround Host.app (see README). Licensed under the AGPL-3.0-or-later; source code: https://github.com/${REPO}" >> "$NOTES_FILE"
           # Find the release of this version, drafts included (drafts have no tag yet).
           RELEASE=$(gh api "repos/${REPO}/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\" or (.draft and .name == \"Version $(cat VERSION)\")) | \"\(.id) \(.draft)\"" | head -n 1)
           if [ -z "$RELEASE" ]; then

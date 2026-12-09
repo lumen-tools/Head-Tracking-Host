@@ -1,6 +1,6 @@
 # Third-party notices
 
-Head Tracking Host is licensed under the GNU Affero General Public License v3.0 or later (see
+Virtual Surround Host is licensed under the GNU Affero General Public License v3.0 or later (see
 [LICENSE](LICENSE)). It is built with the following third-party software. The full license texts
 of everything compiled into the program are shown in the app under **About & licenses**.
 
@@ -28,4 +28,4 @@ of everything compiled into the program are shown in the app under **About & lic
 VST and ASIO are trademarks of Steinberg Media Technologies GmbH. All other product names
 mentioned in this project (e.g. APL Virtuoso, Supperware, Bridgehead, Waves, Abbey Road Studio 3,
 dearVR, Sennheiser, FlexASIO, VB-Audio, BlackHole) belong to their respective owners and are used
-only to describe compatibility. Head Tracking Host is not affiliated with or endorsed by any of them.
+only to describe compatibility. Virtual Surround Host is not affiliated with or endorsed by any of them.

@@ -3,7 +3,7 @@
 <title>HeSuVi to X-MCFX</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
-/* Layout: one working column - options, drop zone, converted files, then how to use it in HTH. */
+/* Layout: one working column - options, drop zone, converted files, then how to use it in VSH. */
 :root {
   --bg: #f3f5f7;
   --panel: #ffffff;
@@ -93,8 +93,8 @@ code { font: 13px var(--font-mono); background: color-mix(in srgb, var(--accent)
   <section class="panel" aria-labelledby="opt-h">
     <div class="label" id="opt-h">Plugin inputs</div>
     <div class="opt" style="cursor:default">
-      <div><b>8 inputs – 7.1 as in HTH</b>
-        <span>In HTH, set <b>Channels</b> to “Swap side/rear”, as with other plugins. The channel count is stored in the file, so X-MCFX does not ask for it.</span>
+      <div><b>8 inputs – 7.1 as in VSH</b>
+        <span>In VSH, set <b>Channels</b> to “Swap side/rear”, as with other plugins. The channel count is stored in the file, so X-MCFX does not ask for it.</span>
         <div class="order">L R C LFE Back-L Back-R Side-L Side-R</div></div></div>
   </section>
 
@@ -120,12 +120,12 @@ code { font: 13px var(--font-mono); background: color-mix(in srgb, var(--accent)
   </section>
 
   <section class="panel" aria-labelledby="use-h">
-    <h2 id="use-h">Using the file in Head Tracking Host</h2>
+    <h2 id="use-h">Using the file in Virtual Surround Host</h2>
     <ol>
       <li>Put the converted WAVs in a folder of their own (unzip first if you saved a ZIP).</li>
-      <li>Install <a href="https://angelofarina.it/X-MCFX.htm" target="_blank" rel="noopener">X-MCFX</a> and load the plugin <code>X-MCFX-Convolver_8x2</code> in HTH, <b>Input 7.1</b>.</li>
+      <li>Install <a href="https://angelofarina.it/X-MCFX.htm" target="_blank" rel="noopener">X-MCFX</a> and load the plugin <code>X-MCFX-Convolver_8x2</code> in VSH, <b>Input 7.1</b>.</li>
       <li>In X-MCFX, choose the folder and pick a file. The channel count is stored in the file; if X-MCFX asks anyway, enter <b>8</b>.</li>
-      <li>Check with the speaker test of Windows (or Audio MIDI Setup on the Mac) that every channel comes from the right place. If not, reroute in HTH under <b>Channels</b>.</li>
+      <li>Check with the speaker test of Windows (or Audio MIDI Setup on the Mac) that every channel comes from the right place. If not, reroute in VSH under <b>Channels</b>.</li>
     </ol>
     <p class="note" style="margin-top:10px">HeSuVi has no LFE filter of its own, so the LFE channel plays through the centre filter (bass cannot be localised). Head tracking is not possible with HeSuVi files.</p>
   </section>
@@ -140,7 +140,7 @@ const HESUVI14 = { FL: [0, 1], SL: [2, 3], BL: [4, 5], FC: [6, 13], FR: [8, 7], 
 // 7-channel files hold the left side; the right side mirrors it.
 const HESUVI7 = { FL: [0, 1], SL: [2, 3], BL: [4, 5], FC: [6, 6], FR: [1, 0], SR: [3, 2], BR: [5, 4] };
 const LAYOUTS = {
-  8: ["FL", "FR", "FC", "LFE", "BL", "BR", "SL", "SR"],  // so that HTH "Swap side/rear" is right, like with other plugins
+  8: ["FL", "FR", "FC", "LFE", "BL", "BR", "SL", "SR"],  // so that VSH "Swap side/rear" is right, like with other plugins
 };
 
 function readWav(buffer) {

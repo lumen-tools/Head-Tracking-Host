@@ -1,4 +1,4 @@
-// Head Tracking Host
+// Virtual Surround Host
 // Copyright (C) 2026 lumen-tools and contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
@@ -9,17 +9,17 @@
 #import <AppKit/AppKit.h>
 
 #if __has_feature (objc_arc)
- #define HTH_RELEASE(x)
+ #define VSH_RELEASE(x)
 #else
- #define HTH_RELEASE(x) [x release]
+ #define VSH_RELEASE(x) [x release]
 #endif
 
-@interface HTHTrayMenuTarget : NSObject
+@interface VSHTrayMenuTarget : NSObject
 @property (nonatomic) NSInteger chosen;
 - (void) choose:(NSMenuItem*)item;
 @end
 
-@implementation HTHTrayMenuTarget
+@implementation VSHTrayMenuTarget
 - (void) choose:(NSMenuItem*)item { self.chosen = item.tag; }
 @end
 
@@ -29,7 +29,7 @@ int show (void*, const std::vector<std::wstring>& items)
 {
     @autoreleasepool
     {
-        HTHTrayMenuTarget* target = [[HTHTrayMenuTarget alloc] init];
+        VSHTrayMenuTarget* target = [[VSHTrayMenuTarget alloc] init];
         NSMenu* menu = [[NSMenu alloc] initWithTitle:@""];
         menu.autoenablesItems = NO;
         for (size_t i = 0; i < items.size(); ++i)
@@ -42,14 +42,14 @@ int show (void*, const std::vector<std::wstring>& items)
             item.tag = (NSInteger) i + 1;
             item.enabled = YES;
             [menu addItem:item];
-            HTH_RELEASE (item);
-            HTH_RELEASE (title);
+            VSH_RELEASE (item);
+            VSH_RELEASE (title);
         }
         // At the mouse position, like the menus of other menu bar icons; returns when it is closed.
         [menu popUpMenuPositioningItem:nil atLocation:[NSEvent mouseLocation] inView:nil];
         const int chosen = (int) target.chosen;
-        HTH_RELEASE (menu);
-        HTH_RELEASE (target);
+        VSH_RELEASE (menu);
+        VSH_RELEASE (target);
         return chosen;
     }
 }
