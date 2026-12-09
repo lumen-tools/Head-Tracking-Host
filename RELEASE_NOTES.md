@@ -1,4 +1,8 @@
-## What's new in 3.0.0
+## What's new in 3.0.1
+
+- **A device that is connected later comes back with its own buffer size and sample rate.** Before, while the save state's device was not connected (VSH Direct), the setup switched to 256 samples and 48 kHz and stayed there after connecting it. Now buffer size, sample rate and channels stay exactly as in the save state, and the save state no longer shows unsaved changes because of it.
+
+## Also in this version (from 3.0.0)
 
 **Head Tracking Host is now called Virtual Surround Host (VSH).** The app's main job is virtual surround on headphones; head tracking is optional. Everything works as before – only the names changed:
 

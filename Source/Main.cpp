@@ -1519,6 +1519,7 @@ public:
         std::unique_ptr<XmlElement> savedAudio (safeMode ? nullptr : settings->getXmlValue ("audioDevice"));
         // With a saved device, never switch to another one: if it is not connected, wait for it
         // (see changeListenerCallback). Without one (standard settings), use the system's devices.
+        setWantedFormat (savedAudio.get());
         const auto audioError = deviceManager.initialise (inputAllowed ? 16 : 0, 16, savedAudio.get(), savedAudio == nullptr);
         updateWaitingForDevice();
         if (audioError.isNotEmpty() && waitingForDevice.isEmpty())
@@ -2749,7 +2750,10 @@ private:
                 if (current != nullptr)
                     deviceManager.closeAudioDevice();
                 if (auto xml = wantedDeviceXml())
+                {
+                    setWantedFormat (xml.get());
                     deviceManager.initialise (microphoneDenied ? 0 : 16, 16, xml.get(), false);
+                }
             }
             audioStartTime = lastCallbackTime = Time::getMillisecondCounter();
             deviceStoppedUnexpectedly = false;
@@ -2764,7 +2768,22 @@ private:
         if (deviceManager.getCurrentAudioDevice() != nullptr)
             deviceManager.closeAudioDevice(); // e.g. the system's devices JUCE switched to
         if (xml != nullptr && xml->getStringAttribute ("deviceType") == vsh::DirectAudioType::name)
+        {
+            setWantedFormat (xml.get());
             deviceManager.initialise (microphoneDenied ? 0 : 16, 16, xml.get(), false);
+        }
+    }
+
+    // Tells VSH Direct the sample rate and buffer size of this setup, so that a placeholder for
+    // missing devices keeps them instead of its own (see vsh::PlaceholderDevice).
+    void setWantedFormat (const XmlElement* xml)
+    {
+        if (xml == nullptr)
+            return;
+        for (auto* type : deviceManager.getAvailableDeviceTypes())
+            if (auto* direct = dynamic_cast<vsh::DirectAudioType*> (type))
+                direct->setWantedFormat (xml->getDoubleAttribute ("audioDeviceRate"),
+                                         xml->getIntAttribute ("audioDeviceBufferSize"));
     }
 
     void changeListenerCallback (ChangeBroadcaster*) override
@@ -3139,6 +3158,7 @@ private:
         {
             // Fall back to the saved device setup - never to another device.
             std::unique_ptr<XmlElement> saved (settings->getXmlValue ("audioDevice"));
+            setWantedFormat (saved.get());
             deviceManager.initialise (microphoneDenied ? 0 : 16, 16, saved.get(), false);
         }
        #if JUCE_WINDOWS

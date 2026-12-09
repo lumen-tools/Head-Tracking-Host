@@ -580,34 +580,49 @@ private:
 class PlaceholderDevice : public AudioIODevice
 {
 public:
-    PlaceholderDevice (const String& outputName, const String& inputName, const String& typeName)
-        : AudioIODevice (outputName, typeName), output (outputName), input (inputName) {}
+    // rate / bufferSize: those of the save state. The placeholder offers only these, so the audio
+    // setup keeps them (with its own fixed values, the setup would come back with e.g. 256
+    // samples instead of the chosen buffer size once the devices are connected again).
+    PlaceholderDevice (const String& outputName, const String& inputName, const String& typeName,
+                       double rate, int bufferSize)
+        : AudioIODevice (outputName, typeName), output (outputName), input (inputName),
+          wantedRate (rate > 0 ? rate : 48000.0), wantedBufferSize (bufferSize > 0 ? bufferSize : 256) {}
 
     String getOutputName() const { return output; }
     String getInputName() const  { return input; }
 
     StringArray getOutputChannelNames() override { return {}; }
     StringArray getInputChannelNames() override  { return {}; }
-    Array<double> getAvailableSampleRates() override { return { 48000.0 }; }
-    Array<int> getAvailableBufferSizes() override    { return { 256 }; }
-    int getDefaultBufferSize() override              { return 256; }
-    String open (const BigInteger&, const BigInteger&, double, int) override { opened = true; return {}; }
+    Array<double> getAvailableSampleRates() override { return { wantedRate }; }
+    Array<int> getAvailableBufferSizes() override    { return { wantedBufferSize }; }
+    int getDefaultBufferSize() override              { return wantedBufferSize; }
+    String open (const BigInteger& ins, const BigInteger& outs, double, int) override
+    {
+        // The chosen channels are kept as well, so they are the same once the devices are back.
+        activeInputs = ins;
+        activeOutputs = outs;
+        opened = true;
+        return {};
+    }
     void close() override                            { stop(); opened = false; }
     bool isOpen() override                           { return opened; }
     void start (AudioIODeviceCallback*) override     {}
     void stop() override                             {}
     bool isPlaying() override                        { return false; }
     String getLastError() override                   { return {}; }
-    int getCurrentBufferSizeSamples() override       { return 256; }
-    double getCurrentSampleRate() override           { return 48000.0; }
+    int getCurrentBufferSizeSamples() override       { return wantedBufferSize; }
+    double getCurrentSampleRate() override           { return wantedRate; }
     int getCurrentBitDepth() override                { return 32; }
-    BigInteger getActiveOutputChannels() const override { return {}; }
-    BigInteger getActiveInputChannels() const override  { return {}; }
+    BigInteger getActiveOutputChannels() const override { return activeOutputs; }
+    BigInteger getActiveInputChannels() const override  { return activeInputs; }
     int getOutputLatencyInSamples() override         { return 0; }
     int getInputLatencyInSamples() override          { return 0; }
 
 private:
     String output, input;
+    double wantedRate;
+    int wantedBufferSize;
+    BigInteger activeInputs, activeOutputs;
     bool opened = false;
 };
 
@@ -675,6 +690,14 @@ public:
         return inner->getDeviceNames (isInput).contains (name);
     }
 
+    // Sample rate and buffer size of the save state's setup: a placeholder keeps them (see
+    // PlaceholderDevice), so they are the same again once the devices are connected.
+    void setWantedFormat (double rate, int bufferSize)
+    {
+        wantedRate = rate;
+        wantedBufferSize = bufferSize;
+    }
+
     // Devices of the save state that are missing right now (kept in the lists).
     void setMissingDevices (const StringArray& outputs, const StringArray& inputs)
     {
@@ -701,7 +724,7 @@ public:
         // Not connected: a placeholder keeps the chosen devices selected in Audio settings until
         // they are there again.
         if (! isConnected (outputName, false) || (inputName.isNotEmpty() && ! isConnected (inputName, true)))
-            return new PlaceholderDevice (outputName, inputName, getTypeName());
+            return new PlaceholderDevice (outputName, inputName, getTypeName(), wantedRate, wantedBufferSize);
         std::unique_ptr<AudioIODevice> out (inner->createDevice (outputName, {}));
         if (out == nullptr)
             return nullptr;
@@ -725,6 +748,8 @@ private:
 
     std::unique_ptr<AudioIODeviceType> inner;
     StringArray missingOutputs, missingInputs;
+    double wantedRate = 0;
+    int wantedBufferSize = 0;
    #if JUCE_WINDOWS
     StringArray loopbackInputs;
    #endif

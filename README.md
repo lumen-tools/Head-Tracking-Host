@@ -284,7 +284,8 @@ shows *Audio device stopped* – click **Audio settings...** to reconnect.
 **Device not connected.** If the device of the save state is missing (e.g. headphones not plugged
 in), the app does **not** switch to another device. The status shows *Waiting for: …* and the device
 is opened automatically as soon as it is connected. In *Audio settings...* (VSH Direct) the save
-state's devices stay selected, whether they are connected or not.
+state's devices stay selected, whether they are connected or not. Sample rate, buffer size and channels stay
+as well, so the device comes back exactly as the save state set it.
 
 **System output.** With VSH Direct the app records a device (e.g. *Hi-Fi Cable Input* or BlackHole).
 If Windows or macOS plays to another device, nothing arrives; the status then shows *No sound from
