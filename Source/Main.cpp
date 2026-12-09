@@ -11,9 +11,7 @@
 #include "BinaryData.h"
 #include "DirectDevice.h"
 #include "SystemVolume.h"
-#if JUCE_WINDOWS
- #include "TrayMenu.h"
-#endif
+#include "TrayMenu.h"
 #include "SaveStates.h"
 
 #include <array>
@@ -4247,12 +4245,17 @@ public:
 
         void showFromTray()
         {
-            tray.reset();
+            // First to the front, then remove the icon: right after a click on the icon the app may
+            // take the foreground; once the icon is gone, Windows may no longer allow it.
             if (! isVisible())
                 showAndFit();
             setMinimised (false);
             Process::makeForegroundProcess(); // Mac: bring the app to the front, not only the window
             toFront (true);
+           #if JUCE_WINDOWS
+            traymenu::bringToFront (getWindowHandle());
+           #endif
+            tray.reset();
         }
 
         void requestQuit (std::function<void()> quit)
@@ -4322,6 +4325,12 @@ public:
                     if (result == 1 && open) open();
                     if (result == 2 && exit) exit();
                 });
+               #elif JUCE_MAC
+                // Normal macOS menu, shown right away (as menus of other menu bar icons are). The
+                // choice is carried out afterwards: "Open" removes this icon.
+                const int result = traymenu::show (nullptr, { L"Open", L"Exit" });
+                if (result == 1 && onOpen) MessageManager::callAsync (onOpen);
+                if (result == 2 && onExit) MessageManager::callAsync (onExit);
                #else
                 PopupMenu menu;
                 menu.addItem (1, "Open");

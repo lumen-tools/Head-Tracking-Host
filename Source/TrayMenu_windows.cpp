@@ -2,7 +2,7 @@
 // Copyright (C) 2026 lumen-tools and contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// Windows: native tray menu (see TrayMenu.h).
+// Windows: native tray menu and bringing the window to the front (see TrayMenu.h).
 
 #include "TrayMenu.h"
 
@@ -65,5 +65,29 @@ int show (void* nativeWindow, const std::vector<std::wstring>& items)
     PostMessageW (window, WM_NULL, 0, 0);
     DestroyMenu (menu);
     return chosen;
+}
+
+void bringToFront (void* nativeWindow)
+{
+    const auto window = static_cast<HWND> (nativeWindow);
+    if (window == nullptr)
+        return;
+    if (IsIconic (window))
+        ShowWindow (window, SW_RESTORE);
+    else
+        ShowWindow (window, SW_SHOW);
+
+    // Windows lets a program take the foreground only in some situations. Sharing the input state
+    // with the current foreground window's thread for a moment allows it.
+    const auto foreground = GetForegroundWindow();
+    const auto foregroundThread = foreground != nullptr ? GetWindowThreadProcessId (foreground, nullptr) : 0;
+    const auto ownThread = GetCurrentThreadId();
+    const bool attach = foregroundThread != 0 && foregroundThread != ownThread
+                        && AttachThreadInput (ownThread, foregroundThread, TRUE);
+    BringWindowToTop (window);
+    SetForegroundWindow (window);
+    SetActiveWindow (window);
+    if (attach)
+        AttachThreadInput (ownThread, foregroundThread, FALSE);
 }
 } // namespace traymenu

@@ -45,7 +45,8 @@ if(WIN32)
     target_link_libraries(HeadTrackingHost PRIVATE ole32)
 endif()
 if(APPLE)
-    target_sources(HeadTrackingHost PRIVATE Source/MicrophonePermission.mm Source/SystemVolume_mac.cpp)
+    target_sources(HeadTrackingHost PRIVATE Source/MicrophonePermission.mm Source/SystemVolume_mac.cpp
+                                            Source/TrayMenu_mac.mm)
     target_link_libraries(HeadTrackingHost PRIVATE "-framework AVFoundation" "-framework CoreAudio")
 endif()
 

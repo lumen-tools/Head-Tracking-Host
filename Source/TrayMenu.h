@@ -2,8 +2,8 @@
 // Copyright (C) 2026 lumen-tools and contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //
-// Windows: the tray icon's right-click menu as a native Windows menu (Windows look and size,
-// light or dark like the system's own menus).
+// The tray / menu bar icon's right-click menu as a native menu: Windows look and size (light or
+// dark like the system's own menus) on Windows, a normal macOS menu on the Mac.
 
 #pragma once
 
@@ -15,5 +15,12 @@ namespace traymenu
 // Shows the menu at the mouse position and waits for a choice. Returns the chosen item
 // (1 = first item), or 0 if the menu was closed without a choice. The first item is shown in
 // bold as the default action (what a click on the icon does), like Windows' own tray menus.
+// On the Mac, nativeWindow is not used.
 int show (void* nativeWindow, const std::vector<std::wstring>& items);
+
+#if defined (_WIN32)
+// Shows the window and brings it in front of all other programs (also when Windows would only let
+// its taskbar button flash).
+void bringToFront (void* nativeWindow);
+#endif
 }
