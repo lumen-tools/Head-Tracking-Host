@@ -574,6 +574,44 @@ private:
 #endif
 
 //==============================================================================
+// Stands in for the save state's devices while they are not connected: it shows them in Audio
+// settings ("<name> (not connected)") and opens without any audio. As soon as the devices are
+// connected again, the real ones are opened instead (see MainComponent::updateWaitingForDevice).
+class PlaceholderDevice : public AudioIODevice
+{
+public:
+    PlaceholderDevice (const String& outputName, const String& inputName, const String& typeName)
+        : AudioIODevice (outputName, typeName), output (outputName), input (inputName) {}
+
+    String getOutputName() const { return output; }
+    String getInputName() const  { return input; }
+
+    StringArray getOutputChannelNames() override { return {}; }
+    StringArray getInputChannelNames() override  { return {}; }
+    Array<double> getAvailableSampleRates() override { return { 48000.0 }; }
+    Array<int> getAvailableBufferSizes() override    { return { 256 }; }
+    int getDefaultBufferSize() override              { return 256; }
+    String open (const BigInteger&, const BigInteger&, double, int) override { opened = true; return {}; }
+    void close() override                            { stop(); opened = false; }
+    bool isOpen() override                           { return opened; }
+    void start (AudioIODeviceCallback*) override     {}
+    void stop() override                             {}
+    bool isPlaying() override                        { return false; }
+    String getLastError() override                   { return {}; }
+    int getCurrentBufferSizeSamples() override       { return 256; }
+    double getCurrentSampleRate() override           { return 48000.0; }
+    int getCurrentBitDepth() override                { return 32; }
+    BigInteger getActiveOutputChannels() const override { return {}; }
+    BigInteger getActiveInputChannels() const override  { return {}; }
+    int getOutputLatencyInSamples() override         { return 0; }
+    int getInputLatencyInSamples() override          { return 0; }
+
+private:
+    String output, input;
+    bool opened = false;
+};
+
+//==============================================================================
 // Lists the devices of the system's own audio API (WASAPI shared / Core Audio) and creates a
 // DirectDevice for the chosen output and input. On Windows, playback devices are listed among the
 // inputs too (as "<name> [Loopback]"), so the device games play into can be recorded directly.
@@ -642,6 +680,8 @@ public:
     {
         if (auto* direct = dynamic_cast<DirectDevice*> (d))
             return getDeviceNames (asInput).indexOf (asInput ? direct->getInputName() : direct->getOutputName());
+        if (auto* placeholder = dynamic_cast<PlaceholderDevice*> (d))
+            return getDeviceNames (asInput).indexOf (asInput ? placeholder->getInputName() : placeholder->getOutputName());
         return -1;
     }
 
@@ -655,6 +695,12 @@ public:
         const auto outputName = realName (outputNameIn), inputName = realName (inputNameIn);
         if (outputName.isEmpty())
             return nullptr;
+        // Not connected: a placeholder keeps them shown (and selected) in Audio settings.
+        const bool outputMissing = ! inner->getDeviceNames (false).contains (outputName);
+        const bool inputMissing = inputName.isNotEmpty() && ! getDeviceNames (true).contains (inputName);
+        if (outputMissing || inputMissing)
+            return new PlaceholderDevice (outputMissing ? outputName + notConnectedSuffix : outputName,
+                                          inputMissing ? inputName + notConnectedSuffix : inputName, getTypeName());
         std::unique_ptr<AudioIODevice> out (inner->createDevice (outputName, {}));
         if (out == nullptr)
             return nullptr;

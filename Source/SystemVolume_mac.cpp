@@ -216,4 +216,60 @@ bool Control::readSource (Volume& v)                  { return impl->source.read
 bool Control::readTarget (Volume& v)                  { return impl->target.read (v); }
 bool Control::writeSource (float scalar, bool muted)  { return impl->source.write (scalar, muted); }
 bool Control::writeTarget (float scalar, bool muted)  { return impl->target.write (scalar, muted); }
+namespace
+{
+AudioObjectID defaultOutputDevice()
+{
+    AudioObjectPropertyAddress a { kAudioHardwarePropertyDefaultOutputDevice, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    AudioObjectID id = kAudioObjectUnknown;
+    UInt32 size = sizeof (id);
+    AudioObjectGetPropertyData (kAudioObjectSystemObject, &a, 0, nullptr, &size, &id);
+    return id;
+}
+
+std::string stringProperty (AudioObjectID id, AudioObjectPropertySelector selector)
+{
+    AudioObjectPropertyAddress a { selector, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    CFStringRef value = nullptr;
+    UInt32 size = sizeof (value);
+    if (id == kAudioObjectUnknown || AudioObjectGetPropertyData (id, &a, 0, nullptr, &size, &value) != noErr || value == nullptr)
+        return {};
+    char buffer[512] = {};
+    CFStringGetCString (value, buffer, sizeof (buffer), kCFStringEncodingUTF8);
+    CFRelease (value);
+    return buffer;
+}
+} // namespace
+
+std::string defaultOutputName()
+{
+    return stringProperty (defaultOutputDevice(), kAudioDevicePropertyDeviceNameCFString);
+}
+
+bool hearsDefaultOutput (const std::string& recordedDevice)
+{
+    const auto output = defaultOutputDevice();
+    const auto recorded = findDevice (recordedDevice);
+    if (output == kAudioObjectUnknown || recorded == kAudioObjectUnknown)
+        return true; // cannot be told
+    if (output == recorded)
+        return true; // e.g. BlackHole: one device for playing and recording
+    const auto outputUid = stringProperty (output, kAudioDevicePropertyDeviceUID);
+    // An aggregate device: does it contain the default output?
+    AudioObjectPropertyAddress a { kAudioAggregateDevicePropertyFullSubDeviceList, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    CFArrayRef list = nullptr;
+    UInt32 size = sizeof (list);
+    if (AudioObjectGetPropertyData (recorded, &a, 0, nullptr, &size, &list) != noErr || list == nullptr)
+        return false;
+    bool found = false;
+    for (CFIndex i = 0; i < CFArrayGetCount (list) && ! found; ++i)
+    {
+        auto uid = (CFStringRef) CFArrayGetValueAtIndex (list, i);
+        char buffer[512] = {};
+        if (uid != nullptr && CFStringGetCString (uid, buffer, sizeof (buffer), kCFStringEncodingUTF8))
+            found = outputUid == buffer;
+    }
+    CFRelease (list);
+    return found;
+}
 } // namespace sysvol

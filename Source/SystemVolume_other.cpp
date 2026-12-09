@@ -18,4 +18,7 @@ bool Control::readSource (Volume&)          { return false; }
 bool Control::readTarget (Volume&)          { return false; }
 bool Control::writeSource (float, bool)     { return false; }
 bool Control::writeTarget (float, bool)     { return false; }
+
+std::string defaultOutputName()             { return {}; }
+bool hearsDefaultOutput (const std::string&) { return true; }
 } // namespace sysvol

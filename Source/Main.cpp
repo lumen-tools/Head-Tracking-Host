@@ -2639,24 +2639,55 @@ private:
             if (auto* direct = dynamic_cast<hth::DirectAudioType*> (type))
                 direct->setMissingDevices (outs, ins);
 
+        auto* current = deviceManager.getCurrentAudioDevice();
+        const bool placeholder = dynamic_cast<hth::PlaceholderDevice*> (current) != nullptr;
         if (! missing.isEmpty())
         {
-            // JUCE switches to the system's devices when the open device disappears: undo that.
-            if (deviceManager.getCurrentAudioDevice() != nullptr)
-                deviceManager.closeAudioDevice();
+            // JUCE switches to the system's devices when the open device disappears: undo that and
+            // open the wanted devices again - with HTH Direct that gives a placeholder that keeps
+            // them shown in Audio settings (other types simply stay closed).
+            if (! placeholder)
+                openPlaceholder (outs, ins);
             waitingForDevice = missing.joinIntoString (", ");
             return;
         }
-        if (waitingForDevice.isNotEmpty())
+        if (waitingForDevice.isNotEmpty() || placeholder)
         {
-            // Connected again: open the wanted devices.
+            // Connected again: open the wanted devices (unless JUCE has done it already).
             waitingForDevice = {};
-            if (deviceManager.getCurrentAudioDevice() == nullptr)
+            if (current == nullptr || placeholder)
+            {
+                if (current != nullptr)
+                    deviceManager.closeAudioDevice();
                 if (auto xml = wantedDeviceXml())
                     deviceManager.initialise (microphoneDenied ? 0 : 16, 16, xml.get(), false);
+            }
             audioStartTime = lastCallbackTime = Time::getMillisecondCounter();
             deviceStoppedUnexpectedly = false;
         }
+    }
+
+    // HTH Direct: opens a placeholder for the wanted devices, so Audio settings keeps showing them -
+    // only the missing ones marked "(not connected)". Nothing else is opened meanwhile.
+    void openPlaceholder (const StringArray& missingOutputs, const StringArray& missingInputs)
+    {
+        auto xml = wantedDeviceXml();
+        if (xml == nullptr || xml->getStringAttribute ("deviceType") != hth::DirectAudioType::name)
+        {
+            if (deviceManager.getCurrentAudioDevice() != nullptr)
+                deviceManager.closeAudioDevice(); // other types: stay closed until it is connected
+            return;
+        }
+        auto mark = [] (const String& name, const StringArray& missing)
+        {
+            return missing.contains (name) ? name + hth::DirectAudioType::notConnectedSuffix : name;
+        };
+        if (deviceManager.getCurrentAudioDeviceType() != hth::DirectAudioType::name)
+            deviceManager.setCurrentAudioDeviceType (hth::DirectAudioType::name, false);
+        auto setup = deviceManager.getAudioDeviceSetup();
+        setup.outputDeviceName = mark (xml->getStringAttribute ("audioOutputDeviceName"), missingOutputs);
+        setup.inputDeviceName  = mark (xml->getStringAttribute ("audioInputDeviceName"), missingInputs);
+        deviceManager.setAudioDeviceSetup (setup, false); // not "chosen": the wanted devices stay remembered
     }
 
     void changeListenerCallback (ChangeBroadcaster*) override
@@ -3040,11 +3071,50 @@ private:
         checkFeedback();
     }
 
+    // HTH Direct records a device; if the system plays to another one, nothing arrives. Checked
+    // every two seconds: routingRecorded is set (with the system's output) only on a mismatch.
+    void updateRouting()
+    {
+        routingSystemOutput = {};
+        routingRecorded = {};
+        auto xml = wantedDeviceXml();
+        if (xml == nullptr || xml->getStringAttribute ("deviceType") != hth::DirectAudioType::name)
+            return;
+        auto recorded = xml->getStringAttribute ("audioInputDeviceName");
+       #if JUCE_WINDOWS
+        if (! recorded.endsWith (hth::LoopbackDevice::suffix))
+            return; // a real input (microphone, interface): not about the system's output
+        recorded = recorded.dropLastCharacters ((int) strlen (hth::LoopbackDevice::suffix));
+       #endif
+        if (recorded.isEmpty() || sysvol::hearsDefaultOutput (recorded.toStdString()))
+            return;
+        routingSystemOutput = String::fromUTF8 (sysvol::defaultOutputName().c_str());
+        routingRecorded = recorded;
+    }
+
+    String routingHint() const
+    {
+        if (routingRecorded.isEmpty())
+            return {};
+       #if JUCE_MAC
+        const String system ("macOS");
+       #else
+        const String system ("Windows");
+       #endif
+        return system + " plays to " + (routingSystemOutput.isNotEmpty() ? routingSystemOutput : String ("another device"))
+             + ", not to " + routingRecorded + ".";
+    }
+
     void timerCallback() override
     {
         audioWatchdog();
         updateStateDisplay();
         const auto now = Time::getMillisecondCounter();
+        if (now - lastRoutingCheck > 2000)
+        {
+            lastRoutingCheck = now;
+            updateRouting();
+        }
         const int rate = (int) (angleMessages - lastCountedAngles) * 2;
         lastCountedAngles = angleMessages;
         const bool receivingAngles = now - lastAngleTime < 1000;
@@ -3084,7 +3154,9 @@ private:
         else if (waitingForDevice.isNotEmpty())
         {
             c = amber; status = "Waiting for: " + waitingForDevice;
-            detail = "Connect the device - it is opened automatically. No other device is used meanwhile.";
+            // Both at once: the missing device and where the system plays to.
+            detail = routingRecorded.isNotEmpty() ? "Also: " + routingHint()
+                                                  : String ("Connect the device - it is opened automatically. No other device is used meanwhile.");
         }
         else if (deviceStoppedUnexpectedly)
         {
@@ -3104,6 +3176,11 @@ private:
         {
             c = red; status = "Input muted (feedback protection)";
             detail = "The audio devices differ from the save state. Check them in \"Audio settings\" and untick \"Mute audio input\".";
+        }
+        else if (routingRecorded.isNotEmpty())
+        {
+            c = amber; status = "No sound from " + routingRecorded;
+            detail = routingHint() + " Choose it as output in the system sound settings.";
         }
         else if (plugin == nullptr && lastError.isNotEmpty())
         {
@@ -3862,6 +3939,8 @@ private:
     ToggleButton foldButton, reconnectButton, startSoundButton, volumeFollowButton;
     bool deviceStoppedUnexpectedly = false;
     String waitingForDevice;      // wanted devices that are not connected (see updateWaitingForDevice)
+    String routingSystemOutput, routingRecorded; // see updateRouting
+    uint32 lastRoutingCheck = 0;
     bool updatingDevice = false;
 
     struct CallbackTimer : public Timer

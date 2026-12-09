@@ -172,4 +172,40 @@ bool Control::readSource (Volume& v)                  { return impl->source.read
 bool Control::readTarget (Volume& v)                  { return impl->target.read (v); }
 bool Control::writeSource (float scalar, bool muted)  { return impl->source.write (scalar, muted); }
 bool Control::writeTarget (float scalar, bool muted)  { return impl->target.write (scalar, muted); }
+std::string defaultOutputName()
+{
+    const HRESULT init = CoInitializeEx (nullptr, COINIT_APARTMENTTHREADED);
+    std::string result;
+    {
+        ComPtr<IMMDeviceEnumerator> enumerator;
+        ComPtr<IMMDevice> device;
+        ComPtr<IPropertyStore> props;
+        if (SUCCEEDED (CoCreateInstance (__uuidof (MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS (&enumerator)))
+            && SUCCEEDED (enumerator->GetDefaultAudioEndpoint (eRender, eConsole, &device))
+            && SUCCEEDED (device->OpenPropertyStore (STGM_READ, &props)))
+        {
+            PROPVARIANT value;
+            PropVariantInit (&value);
+            if (SUCCEEDED (props->GetValue (friendlyNameKey, &value)) && value.vt == VT_LPWSTR)
+            {
+                const int n = WideCharToMultiByte (CP_UTF8, 0, value.pwszVal, -1, nullptr, 0, nullptr, nullptr);
+                if (n > 1)
+                {
+                    result.resize ((size_t) n - 1);
+                    WideCharToMultiByte (CP_UTF8, 0, value.pwszVal, -1, result.data(), n, nullptr, nullptr);
+                }
+            }
+            PropVariantClear (&value);
+        }
+    }
+    if (SUCCEEDED (init))
+        CoUninitialize();
+    return result;
+}
+
+bool hearsDefaultOutput (const std::string& recordedDevice)
+{
+    const auto current = defaultOutputName();
+    return current.empty() || recordedDevice.empty() || current == recordedDevice;
+}
 } // namespace sysvol

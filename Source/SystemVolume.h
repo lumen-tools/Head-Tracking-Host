@@ -42,4 +42,12 @@ private:
     struct Impl;
     std::unique_ptr<Impl> impl;
 };
+// Name of the system's default playback device (the one apps play into), or "" if unknown.
+std::string defaultOutputName();
+
+// True if recording the given device hears what the system plays to its default playback device:
+// on Windows the device is a playback device (recorded by loopback); on the Mac it is an input
+// device - the default output itself (e.g. BlackHole) or an aggregate device that contains it.
+// Also true if that cannot be told.
+bool hearsDefaultOutput (const std::string& recordedDevice);
 } // namespace sysvol
