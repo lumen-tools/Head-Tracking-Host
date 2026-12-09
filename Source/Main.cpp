@@ -1571,9 +1571,59 @@ public:
         }
     }
 
-    String settingsText() const
+    // The settings as they act, for the "unsaved changes" mark: every switch and choice with its
+    // current value - also where the save state has no entry (it then uses the standard value).
+    // Comparing only the stored entries, a switch turned on and off again had added its entry and
+    // looked like a change although nothing was different.
+    String settingsText()
     {
-        return settings->createXml ("s")->toString (XmlElement::TextFormat().singleLine().withoutHeader());
+        PropertySet s;
+        s.addAllPropertiesFrom (*settings);
+        s.setValue ("layout", layoutBox.getSelectedItemIndex());
+        s.setValue ("speakerSim", speakerSimButton.getToggleState());
+        s.setValue ("autoeqEnabled", autoEqButton.getToggleState());
+        s.setValue ("volumeKeysFollow", volumeFollowButton.getToggleState());
+        s.setValue ("autoReconnect", reconnectButton.getToggleState());
+       #if JUCE_WINDOWS
+        s.setValue ("flexAsioStartSound", startSoundButton.getToggleState());
+       #endif
+        s.setValue ("mixRearInto51", foldButton.getToggleState());
+        s.setValue ("headIndicator", indicatorButton.getToggleState());
+        s.setValue ("headTracking", trackingButton.getToggleState());
+        s.setValue ("oscPort", settings->getIntValue ("oscPort", defaultOscPort));
+        {
+            auto map = inputMap; // as applyInputMap stores it: without trailing 1:1 entries
+            while (! map.empty() && map.back() == (int) map.size() - 1)
+                map.pop_back();
+            StringArray tokens;
+            for (auto v : map)
+                tokens.add (String (v));
+            s.setValue ("inputMap", tokens.joinIntoString (","));
+            s.removeValue ("swapSurrounds");
+        }
+        if (plugin != nullptr)
+        {
+            s.setValue (pluginKey ("zoom"), zoomBox.getSelectedId() > 0 ? zoomBox.getSelectedId() : 100);
+            const auto& all = plugin->getParameters();
+            for (size_t i = 0; i < axisBoxes.size(); ++i)
+            {
+                s.setValue (pluginKey (String ("invert") + axisNames[i]), invertButtons[i].getToggleState());
+                const int id = axisBoxes[i].getSelectedId();
+                const int index = id == noneId ? -1 : id - 1;
+                s.setValue (pluginKey (String ("param") + axisNames[i]),
+                            isPositiveAndBelow (index, all.size()) ? all[index]->getName (64) : String ("<none>"));
+            }
+        }
+        return s.createXml ("s")->toString (XmlElement::TextFormat().singleLine().withoutHeader());
+    }
+
+    // The plugin's own state as it is now (compared with the one at the last save/load).
+    MemoryBlock pluginStateNow()
+    {
+        MemoryBlock state;
+        if (plugin != nullptr)
+            plugin->getStateInformation (state);
+        return state;
     }
 
     String audioStateText()
@@ -1589,10 +1639,25 @@ public:
         savedSettings = settingsText();
         audioBaseline = audioStateText();
         pluginTouched = false;
+        pluginBaseline = pluginStateNow();
+        pluginBaselineSettled = false;
     }
 
     bool hasUnsavedChanges()
     {
+        // Plugins report changes they make themselves, too (e.g. when processing starts again
+        // after Speaker simulation was off, or the audio device was reopened). So a report only
+        // counts if the plugin's state really differs from the saved one - checked once per report.
+        if (pluginTouched && plugin != nullptr)
+        {
+            if (const auto events = pluginEvents.load(); events != checkedPluginEvents)
+            {
+                checkedPluginEvents = events;
+                pluginDiffers = pluginStateNow() != pluginBaseline;
+            }
+            if (! pluginDiffers)
+                pluginTouched = false;
+        }
         return pluginTouched || settingsText() != savedSettings || audioStateText() != audioBaseline;
     }
 
@@ -1839,14 +1904,20 @@ public:
             if (a.param != nullptr && a.param->getParameterIndex() == index)
                 return;
         if (Time::getMillisecondCounter() - pluginLoadedTime > 2000)
+        {
             pluginTouched = true;
+            ++pluginEvents;
+        }
     }
 
     void audioProcessorChanged (AudioProcessor*, const ChangeDetails& details) override
     {
         if ((details.programChanged || details.nonParameterStateChanged)
             && Time::getMillisecondCounter() - pluginLoadedTime > 2000)
+        {
             pluginTouched = true;
+            ++pluginEvents;
+        }
     }
 
     void paint (Graphics& g) override
@@ -3230,6 +3301,15 @@ private:
     void timerCallback() override
     {
         audioWatchdog();
+        // A plugin may still adjust its state in the first moments after loading (changes in that
+        // time don't count, see audioProcessorParameterChanged): then take its state as the
+        // saved one, unless something was changed since.
+        if (plugin != nullptr && ! pluginBaselineSettled && Time::getMillisecondCounter() - pluginLoadedTime > 2500)
+        {
+            pluginBaselineSettled = true;
+            if (! pluginTouched)
+                pluginBaseline = pluginStateNow();
+        }
         updateStateDisplay();
         const auto now = Time::getMillisecondCounter();
         if (now - lastRoutingCheck > 2000)
@@ -4064,6 +4144,11 @@ private:
     std::vector<states::Info> stateList;
     String savedSettings, audioBaseline;      // as last saved/loaded, for the * marker
     std::atomic<bool> pluginTouched { false };
+    std::atomic<uint32> pluginEvents { 0 };     // plugin change reports (see hasUnsavedChanges)
+    uint32 checkedPluginEvents = 0;
+    bool pluginDiffers = false;
+    MemoryBlock pluginBaseline;                 // the plugin's state at the last save/load
+    bool pluginBaselineSettled = false;
     static constexpr int noStatesId = 9999;
     ComboBox stateBox;
     TextButton stateSaveButton { "Save" }, stateMenuButton { "More..." };

@@ -1,4 +1,10 @@
-## What's new in 3.0.3
+## What's new in 3.0.4
+
+- **The \* for unsaved changes only shows when something really changed.** Before, it often stayed after switching something on and off again (e.g. *Speaker simulation*), although everything was as saved. Two causes, both fixed for every setting:
+  - A setting that was still at its standard value had no entry in the save state yet; switching it added the entry, which counted as a change. Now the settings are compared as they act, so on → off (or back) is no change.
+  - Plugins report changes they make by themselves, e.g. when they process audio again after *Speaker simulation* was off or the device was reopened. Now such a report only counts if the plugin's state really differs from the saved one.
+
+## Also in this version (from 3.0.3)
 
 - **Unplugging the device no longer changes the plugin's buffer size.** When the save state's device (VSH Direct) was unplugged – or missing at start – the app briefly opened the system's default device before waiting for the chosen one. The plugin got that device's buffer size (e.g. 256 instead of 512) and kept it, and the save state could show unsaved changes. Now no other device is opened at all while waiting: the plugin keeps the save state's buffer size and sample rate, and gets them again when the device is connected.
 
