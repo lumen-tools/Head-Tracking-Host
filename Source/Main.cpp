@@ -2625,10 +2625,9 @@ private:
             {
                 auto present = [type] (const String& name, bool forInput)
                 {
-                    for (auto& n : type->getDeviceNames (forInput))
-                        if (n == name)
-                            return true;
-                    return false;
+                    if (auto* direct = dynamic_cast<hth::DirectAudioType*> (type))
+                        return direct->isConnected (name, forInput); // its lists keep missing devices
+                    return type->getDeviceNames (forInput).contains (name);
                 };
                 if (out.isNotEmpty() && ! present (out, false))
                 {
@@ -2663,7 +2662,7 @@ private:
         {
             // JUCE switches to the system's devices when the open device disappears: undo that and
             // open the wanted devices again - with HTH Direct that gives a placeholder that keeps
-            // them shown in Audio settings (other types simply stay closed).
+            // them selected in Audio settings (other types simply stay closed).
             if (! placeholder)
                 openPlaceholder (outs, ins);
             waitingForDevice = missing.joinIntoString (", ");
@@ -2685,27 +2684,15 @@ private:
         }
     }
 
-    // HTH Direct: opens a placeholder for the wanted devices, so Audio settings keeps showing them -
-    // only the missing ones marked "(not connected)". Nothing else is opened meanwhile.
-    void openPlaceholder (const StringArray& missingOutputs, const StringArray& missingInputs)
+    // HTH Direct: opens the wanted devices even though one is missing - that gives a placeholder
+    // that keeps them selected in Audio settings. Nothing else is opened meanwhile.
+    void openPlaceholder (const StringArray&, const StringArray&)
     {
         auto xml = wantedDeviceXml();
-        if (xml == nullptr || xml->getStringAttribute ("deviceType") != hth::DirectAudioType::name)
-        {
-            if (deviceManager.getCurrentAudioDevice() != nullptr)
-                deviceManager.closeAudioDevice(); // other types: stay closed until it is connected
-            return;
-        }
-        auto mark = [] (const String& name, const StringArray& missing)
-        {
-            return missing.contains (name) ? name + hth::DirectAudioType::notConnectedSuffix : name;
-        };
-        if (deviceManager.getCurrentAudioDeviceType() != hth::DirectAudioType::name)
-            deviceManager.setCurrentAudioDeviceType (hth::DirectAudioType::name, false);
-        auto setup = deviceManager.getAudioDeviceSetup();
-        setup.outputDeviceName = mark (xml->getStringAttribute ("audioOutputDeviceName"), missingOutputs);
-        setup.inputDeviceName  = mark (xml->getStringAttribute ("audioInputDeviceName"), missingInputs);
-        deviceManager.setAudioDeviceSetup (setup, false); // not "chosen": the wanted devices stay remembered
+        if (deviceManager.getCurrentAudioDevice() != nullptr)
+            deviceManager.closeAudioDevice(); // e.g. the system's devices JUCE switched to
+        if (xml != nullptr && xml->getStringAttribute ("deviceType") == hth::DirectAudioType::name)
+            deviceManager.initialise (microphoneDenied ? 0 : 16, 16, xml.get(), false);
     }
 
     void changeListenerCallback (ChangeBroadcaster*) override
@@ -3905,7 +3892,7 @@ private:
     }
 
     // Audio settings: "Feedback loop: Mute audio input" above JUCE's device selector.
-    struct AudioSettingsContent : public Component, private Timer
+    struct AudioSettingsContent : public Component
     {
         explicit AudioSettingsContent (MainComponent& o)
             : owner (o), selector (o.deviceManager, 0, 16, 2, 16, false, false, true, false)
@@ -3918,25 +3905,8 @@ private:
                                    "(e.g. microphone and speakers would feed back).");
             muteButton.onClick = [this] { owner.setInputMuted (muteButton.getToggleState()); };
             addAndMakeVisible (selector);
-            addChildComponent (routingWarning);
-            routingWarning.setColour (Label::textColourId, ui::yellow);
-            routingWarning.setFont (FontOptions (13.0f));
-            routingWarning.setJustificationType (Justification::centredLeft);
             owner.onInputMuteChanged = [this] { refresh(); };
             refresh();
-            startTimer (1000);
-        }
-
-        // Shows when the system plays to another device than the recorded one (see updateRouting).
-        void timerCallback() override
-        {
-            const auto text = owner.routingRecorded.isNotEmpty() ? owner.routingDetail() : String();
-            if (text != routingWarning.getText() || text.isNotEmpty() != routingWarning.isVisible())
-            {
-                routingWarning.setText (text, dontSendNotification);
-                routingWarning.setVisible (text.isNotEmpty());
-                resized();
-            }
         }
 
         ~AudioSettingsContent() override { owner.onInputMuteChanged = nullptr; }
@@ -3950,8 +3920,6 @@ private:
             // Line up with the selector's labels (they take about 35 % of the width).
             label.setBounds (top.removeFromLeft (proportionOfWidth (0.35f)));
             muteButton.setBounds (top.withTrimmedLeft (10));
-            if (routingWarning.isVisible())
-                routingWarning.setBounds (r.removeFromTop (44).reduced (16, 2));
             selector.setBounds (r);
         }
 
@@ -3959,7 +3927,6 @@ private:
         Label label;
         ToggleButton muteButton { "Mute audio input" };
         AudioDeviceSelectorComponent selector;
-        Label routingWarning;
     };
 
     //==============================================================================

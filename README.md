@@ -251,7 +251,7 @@ shows *Audio device stopped* – click **Audio settings...** to reconnect.
 **Device not connected.** If the device of the save state is missing (e.g. headphones not plugged
 in), the app does **not** switch to another device. The status shows *Waiting for: …* and the device
 is opened automatically as soon as it is connected. In *Audio settings...* (HTH Direct) the save
-state's devices stay selected; only the missing one is marked *… (not connected)*.
+state's devices stay selected, whether they are connected or not.
 
 **System output.** With HTH Direct the app records a device (e.g. *Hi-Fi Cable Input* or BlackHole).
 If Windows or macOS plays to another device, nothing arrives; the status then shows *No sound from

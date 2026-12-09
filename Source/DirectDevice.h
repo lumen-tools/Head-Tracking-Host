@@ -657,16 +657,25 @@ public:
         if (forInput)
             names.addArray (loopbackInputs);
        #endif
-        // The save state's devices that are not connected right now stay in the list, marked.
+        // The save state's devices that are not connected right now stay in the list, so the
+        // chosen devices never change by themselves (the status line tells that one is missing).
         for (auto& n : forInput ? missingInputs : missingOutputs)
             if (! names.contains (n))
-                names.add (n + notConnectedSuffix);
+                names.add (n);
         return names;
     }
 
-    static constexpr const char* notConnectedSuffix = " (not connected)";
+    // True if the device is really there (the lists also keep the save state's missing devices).
+    bool isConnected (const String& name, bool isInput) const
+    {
+       #if JUCE_WINDOWS
+        if (isInput && loopbackInputs.contains (name))
+            return true;
+       #endif
+        return inner->getDeviceNames (isInput).contains (name);
+    }
 
-    // Devices of the save state that are missing right now (shown as "<name> (not connected)").
+    // Devices of the save state that are missing right now (kept in the lists).
     void setMissingDevices (const StringArray& outputs, const StringArray& inputs)
     {
         missingOutputs = outputs;
@@ -685,22 +694,14 @@ public:
         return -1;
     }
 
-    AudioIODevice* createDevice (const String& outputNameIn, const String& inputNameIn) override
+    AudioIODevice* createDevice (const String& outputName, const String& inputName) override
     {
-        // A device marked "(not connected)" can only be opened once it is there again.
-        auto realName = [] (const String& n)
-        {
-            return n.endsWith (notConnectedSuffix) ? n.dropLastCharacters ((int) strlen (notConnectedSuffix)) : n;
-        };
-        const auto outputName = realName (outputNameIn), inputName = realName (inputNameIn);
         if (outputName.isEmpty())
             return nullptr;
-        // Not connected: a placeholder keeps them shown (and selected) in Audio settings.
-        const bool outputMissing = ! inner->getDeviceNames (false).contains (outputName);
-        const bool inputMissing = inputName.isNotEmpty() && ! getDeviceNames (true).contains (inputName);
-        if (outputMissing || inputMissing)
-            return new PlaceholderDevice (outputMissing ? outputName + notConnectedSuffix : outputName,
-                                          inputMissing ? inputName + notConnectedSuffix : inputName, getTypeName());
+        // Not connected: a placeholder keeps the chosen devices selected in Audio settings until
+        // they are there again.
+        if (! isConnected (outputName, false) || (inputName.isNotEmpty() && ! isConnected (inputName, true)))
+            return new PlaceholderDevice (outputName, inputName, getTypeName());
         std::unique_ptr<AudioIODevice> out (inner->createDevice (outputName, {}));
         if (out == nullptr)
             return nullptr;
