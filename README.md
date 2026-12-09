@@ -254,8 +254,10 @@ channels instead of dropping them.
 **Volume keys control output** (on by default). The system volume –
 keys, slider, volume pop-up – changes the virtual device you play into. With this switch on, the
 app passes it on to your headphones, so you no longer have to change the headphones' volume in the
-sound settings. When it is switched on, the virtual device first takes over the headphones' current
-volume, so nothing suddenly gets louder.
+sound settings. At start (and when you load a save state) the headphones take the current system
+volume right away. When you switch it on by hand, the system volume first takes over the
+headphones' current volume, so nothing suddenly gets louder. Every start fades in softly over two
+seconds.
 
 **Window.** All windows can be resized; **Plugin zoom** scales plugins that support it. The
 **input levels** show the audio going into the plugin, the **head indicator** shows your head

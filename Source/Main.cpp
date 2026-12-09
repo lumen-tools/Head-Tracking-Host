@@ -1363,11 +1363,14 @@ public:
         volumeFollowButton.setTooltip ("The system volume (keys, slider) changes "
                                        "the virtual device you play into. With this on, Virtual Surround Host passes it on to "
                                        "the output device (your headphones), so you don't have to change the headphones' "
-                                       "volume in the sound settings. When switched on, the virtual device first takes "
-                                       "over the headphones' current volume, so nothing gets louder.");
+                                       "volume in the sound settings. At start the headphones take the system volume. When you "
+                                       "switch this on, the system volume first takes over the headphones' current volume, "
+                                       "so nothing gets louder.");
         volumeFollowButton.onClick = [this]
         {
             settings->setValue ("volumeKeysFollow", volumeFollowButton.getToggleState());
+            // Switched on by hand: the system volume first takes over the headphones' volume.
+            volumeTakeOverHeadphones = volumeFollowButton.getToggleState();
             updateVolumeDevices();
         };
         volumeTimer.callback = [this] { followSystemVolume(); };
@@ -2920,12 +2923,17 @@ private:
 
         if (volumeNeedsSync)
         {
-            // Start from the headphones' current volume, so switching on never makes anything louder.
             volumeNeedsSync = false;
-            sysvol::Volume dst;
-            if (volumeControl.readTarget (dst) && volumeControl.writeSource (dst.scalar, dst.muted))
-                volumeControl.readSource (src);
-            lastVolumeScalar = -1.0f;
+            lastVolumeScalar = -1.0f; // the headphones take the system volume right away (below)
+            if (std::exchange (volumeTakeOverHeadphones, false))
+            {
+                // Switched on by hand: start from the headphones' current volume, so switching on
+                // never makes anything louder. The system shows the new volume a moment later, so
+                // it is passed on at the next check (in 0.1 s), not from the old value read above.
+                sysvol::Volume dst;
+                if (volumeControl.readTarget (dst) && volumeControl.writeSource (dst.scalar, dst.muted))
+                    return;
+            }
         }
 
         if (std::abs (src.scalar - lastVolumeScalar) > 0.0005f || src.muted != lastVolumeMuted)
@@ -4068,6 +4076,7 @@ private:
     sysvol::Control volumeControl;
     String volumeSource, volumeTarget;
     bool volumeNeedsSync = true, volumeTargetWritable = true, volumeSourceIsLoopback = false;
+    bool volumeTakeOverHeadphones = false; // set when the switch is turned on by hand
     float lastVolumeScalar = -1.0f;
     bool lastVolumeMuted = false;
    #if JUCE_WINDOWS
