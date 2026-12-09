@@ -72,7 +72,7 @@ jobs:
           if [ -f RELEASE_NOTES.md ]; then cat RELEASE_NOTES.md >> "$NOTES_FILE"; echo >> "$NOTES_FILE"; fi
           echo "Windows: download HeadTrackingHost.exe and run it. Mac: download HeadTrackingHost-macOS.zip, unzip it and open Head Tracking Host.app (see README). Licensed under the AGPL-3.0-or-later; source code: https://github.com/${REPO}" >> "$NOTES_FILE"
           # Find the release of this version, drafts included (drafts have no tag yet).
-          RELEASE=$(gh api "repos/${REPO}/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | \"\(.id) \(.draft)\"" | head -n 1)
+          RELEASE=$(gh api "repos/${REPO}/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\" or (.draft and .name == \"Version $(cat VERSION)\")) | \"\(.id) \(.draft)\"" | head -n 1)
           if [ -z "$RELEASE" ]; then
             gh release create "$TAG" artifacts/*/* --draft --target "${GITHUB_SHA}" \
               --repo "$REPO" --title "Version $(cat VERSION)" --notes-file "$NOTES_FILE"
@@ -83,7 +83,7 @@ jobs:
           # Same version again: replace the files. A draft gets the new commit and notes; a published
           # release keeps its notes and its tag is moved to the current commit.
           if [ "$IS_DRAFT" = "true" ]; then
-            gh api -X PATCH "repos/${REPO}/releases/$RELEASE_ID" -f target_commitish="${GITHUB_SHA}" \
+            gh api -X PATCH "repos/${REPO}/releases/$RELEASE_ID" -f tag_name="$TAG" -f target_commitish="${GITHUB_SHA}" \
               -F body=@"$NOTES_FILE" >/dev/null
           else
             gh api -X PATCH "repos/${REPO}/git/refs/tags/$TAG" -f sha="${GITHUB_SHA}" -F force=true >/dev/null
