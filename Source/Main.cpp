@@ -1373,7 +1373,9 @@ public:
             volumeTakeOverHeadphones = volumeFollowButton.getToggleState();
             updateVolumeDevices();
         };
-        volumeTimer.callback = [this] { followSystemVolume(); trackPluginInteraction(); };
+        volumeTimer.callback = [this] { followSystemVolume(); };
+        clickTimer.callback = [this] { trackPluginInteraction(); };
+        clickTimer.startTimerHz (60);
         volumeTimer.startTimerHz (10);
 
         sidebar.addAndMakeVisible (trackingButton);
@@ -1542,6 +1544,7 @@ public:
             if (d != nullptr)
                 delete d.getComponent();
         volumeTimer.stopTimer();
+        clickTimer.stopTimer();
         pluginScan.reset(); // stops the scan (and ends a running scan process)
         cache.setValue ("startupPending", false);
         cache.saveIfNeeded();
@@ -1575,7 +1578,7 @@ public:
     // current value - also where the save state has no entry (it then uses the standard value).
     // Comparing only the stored entries, a switch turned on and off again had added its entry and
     // looked like a change although nothing was different.
-    String settingsText()
+    StringPairArray effectiveSettings()
     {
         PropertySet s;
         s.addAllPropertiesFrom (*settings);
@@ -1614,7 +1617,7 @@ public:
                             isPositiveAndBelow (index, all.size()) ? all[index]->getName (64) : String ("<none>"));
             }
         }
-        return s.createXml ("s")->toString (XmlElement::TextFormat().singleLine().withoutHeader());
+        return s.getAllProperties();
     }
 
     // The plugin's own state as it is now (compared with the one at the last save/load).
@@ -1652,7 +1655,7 @@ public:
 
     void markStateSaved()
     {
-        savedSettings = settingsText();
+        savedSettings = effectiveSettings();
         audioBaseline = audioStateText();
         pluginTouched = false;
         pluginBaseline = pluginStateNow();
@@ -1674,7 +1677,43 @@ public:
             if (! pluginDiffers)
                 pluginTouched = false;
         }
-        return pluginTouched || settingsText() != savedSettings || audioStateText() != audioBaseline;
+        return ! unsavedChanges().isEmpty();
+    }
+
+    // What differs from the last save/load, by name (shown as tooltip of the save state box).
+    StringArray unsavedChanges()
+    {
+        StringArray changed;
+        if (pluginTouched)
+            changed.add ("plugin settings");
+        const auto now = effectiveSettings();
+        StringArray keys (now.getAllKeys());
+        keys.mergeArray (savedSettings.getAllKeys());
+        for (auto& key : keys)
+            if (now.getValue (key, "\x01") != savedSettings.getValue (key, "\x01"))
+                changed.addIfNotAlreadyThere (settingLabel (key));
+        if (audioStateText() != audioBaseline)
+            changed.add ("audio device");
+        return changed;
+    }
+
+    static String settingLabel (const String& key)
+    {
+        static const std::map<String, String> labels {
+            { "layout", "Input" }, { "inputMap", "Channels" }, { "speakerSim", "Speaker simulation" },
+            { "autoeqEnabled", "Headphone correction" }, { "eq.name", "Headphone correction" },
+            { "eq.text", "Headphone correction" }, { "volumeKeysFollow", "Volume keys control output" },
+            { "headTracking", "Head tracking" }, { "oscPort", "OSC port" }, { "headIndicator", "Head indicator" },
+            { "autoReconnect", "Auto-reconnect audio device" }, { "flexAsioStartSound", "FlexASIO start sound" },
+            { "mixRearInto51", "Mix 7.1 rear into 5.1" }, { "pluginPath", "plugin" }, { "pluginName", "plugin" },
+            { "audioDevice", "audio device" } };
+        if (auto it = labels.find (key); it != labels.end())
+            return it->second;
+        if (key.startsWith ("plugin.param") || key.startsWith ("plugin.invert"))
+            return "Yaw / Pitch / Roll";
+        if (key == "plugin.zoom")
+            return "Plugin zoom";
+        return key;
     }
 
     String stateName() const
@@ -1686,6 +1725,10 @@ public:
     {
         const bool dirty = hasUnsavedChanges();
         const auto name = stateName();
+        const String tip ("The save state in use. Choose another one to load it. * = changes that are not saved yet.");
+        const auto newTip = dirty ? tip + "\nNot saved yet: " + unsavedChanges().joinIntoString (", ") : tip;
+        if (stateBox.getTooltip() != newTip)
+            stateBox.setTooltip (newTip);
         const auto text = (name.isNotEmpty() ? name : String ("No save state")) + (dirty ? " *" : "");
         if (stateBox.getText() != text)
             stateBox.setText (text, dontSendNotification);
@@ -1926,27 +1969,52 @@ public:
         }
     }
 
-    // Plugin changes only count when they come from working in the plugin's window: the mouse is
-    // over it (clicks, wheel, typing) or it was clicked in the last minute (e.g. a file dialog of
-    // the plugin). Plugins also report changes they make themselves - when Speaker simulation, the
-    // input, the device, the volume or any other option of the app changes - and those are not edits.
+    // Plugin changes only count when they come from you working in the plugin: while you move one
+    // of its controls (the plugin marks that as a "gesture"), or shortly after a click into one of
+    // its windows (also its own dialogs, e.g. a file chooser). Plugins also report changes they
+    // make by themselves - e.g. X-MCFX reloads its filters after the audio device restarted - and
+    // those are not edits, no matter where the mouse pointer rests.
     bool userWorksInPlugin() const
     {
         const auto now = Time::getMillisecondCounter();
-        return now - lastPluginHover.load() < 1500 || now - lastPluginClick.load() < 60000;
+        return pluginGestures.load() > 0 || now - lastPluginGestureEnd.load() < 1500
+            || now - lastPluginClick.load() < 10000 || clickingInPlugin();
     }
 
-    // Called 10 times a second (with the volume check): notes when the mouse is over the plugin.
+    // A mouse button is down in a window of the plugin: its editor or a window of this app that
+    // is not one of the app's own (e.g. a dialog the plugin opened).
+    bool clickingInPlugin() const
+    {
+        if (! MessageManager::getInstance()->isThisTheMessageThread())
+            return false;
+        if (editor == nullptr || ! Process::isForegroundProcess()
+            || ! ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown())
+            return false;
+        const auto mouse = Desktop::getMousePosition();
+        if (auto* under = Desktop::getInstance().findComponentAt (mouse))
+            return under == editor.get() || editor->isParentOf (under);
+        // No component of the app there: a window the plugin opened - unless it is the main
+        // window's title bar or frame.
+        if (auto* peer = getTopLevelComponent()->getPeer())
+            if (peer->getFrameSize().addedTo (peer->getBounds()).contains (mouse))
+                return false;
+        return true;
+    }
+
+    // Checked 60 times a second: notes clicks into the plugin's windows (see userWorksInPlugin).
     void trackPluginInteraction()
     {
-        if (editor == nullptr || ! editor->isShowing())
-            return;
-        if (! editor->getScreenBounds().contains (Desktop::getMousePosition()))
-            return;
-        const auto now = Time::getMillisecondCounter();
-        lastPluginHover = now;
-        if (ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown())
-            lastPluginClick = now;
+        if (clickingInPlugin())
+            lastPluginClick = Time::getMillisecondCounter();
+    }
+
+    void audioProcessorParameterChangeGestureBegin (AudioProcessor*, int) override { ++pluginGestures; }
+
+    void audioProcessorParameterChangeGestureEnd (AudioProcessor*, int) override
+    {
+        if (pluginGestures.load() > 0)
+            --pluginGestures;
+        lastPluginGestureEnd = Time::getMillisecondCounter();
     }
 
     void audioProcessorChanged (AudioProcessor*, const ChangeDetails& details) override
@@ -2428,6 +2496,7 @@ private:
         engine.setMuted (true);
         deviceManager.removeAudioCallback (&engine);
         engine.setPlugin (nullptr);
+        pluginGestures = 0;
         foldRearIntoSurround = false;
         activeLayoutBase = {};
         applyFold();
@@ -4181,9 +4250,11 @@ private:
     std::unique_ptr<PropertySet> settings;    // everything a save state holds
     File currentStateFile;                    // none: not saved in a save state
     std::vector<states::Info> stateList;
-    String savedSettings, audioBaseline;      // as last saved/loaded, for the * marker
+    StringPairArray savedSettings;            // as last saved/loaded (effective values), for the * marker
+    String audioBaseline;      // as last saved/loaded, for the * marker
     std::atomic<bool> pluginTouched { false };
-    std::atomic<uint32> lastPluginHover { 0 }, lastPluginClick { 0 }; // see userWorksInPlugin
+    std::atomic<uint32> lastPluginClick { 0 }, lastPluginGestureEnd { 0 }; // see userWorksInPlugin
+    std::atomic<int> pluginGestures { 0 };
     std::atomic<uint32> pluginEvents { 0 };     // plugin change reports (see hasUnsavedChanges)
     uint32 checkedPluginEvents = 0;
     bool pluginDiffers = false;
@@ -4214,7 +4285,7 @@ private:
         std::function<void()> callback;
         void timerCallback() override { if (callback) callback(); }
     };
-    CallbackTimer volumeTimer;
+    CallbackTimer volumeTimer, clickTimer;
     sysvol::Control volumeControl;
     String volumeSource, volumeTarget;
     bool volumeNeedsSync = true, volumeTargetWritable = true, volumeSourceIsLoopback = false;
