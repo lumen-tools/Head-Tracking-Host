@@ -1149,6 +1149,42 @@ inline void setStartWithWindows (bool on)
     else
         WindowsRegistry::deleteValue (key);
 }
+#elif JUCE_MAC
+// "Start at login in menu bar": a launch agent in ~/Library/LaunchAgents that opens the app at login,
+// hidden in the menu bar.
+inline void setStartWithWindows (bool on)
+{
+    const auto agent = File::getSpecialLocation (File::userHomeDirectory)
+                           .getChildFile ("Library/LaunchAgents/io.github.lumen-tools.head-tracking-host.plist");
+    if (! on)
+    {
+        agent.deleteFile();
+        return;
+    }
+    const auto escape = [] (const String& t)
+    {
+        return t.replace ("&", "&amp;").replace ("<", "&lt;").replace (">", "&gt;");
+    };
+    const auto app = File::getSpecialLocation (File::currentApplicationFile).getFullPathName();
+    agent.getParentDirectory().createDirectory();
+    agent.replaceWithText ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                           "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+                           "<plist version=\"1.0\">\n<dict>\n"
+                           "    <key>Label</key>\n    <string>io.github.lumen-tools.head-tracking-host</string>\n"
+                           "    <key>ProgramArguments</key>\n    <array>\n"
+                           "        <string>/usr/bin/open</string>\n        <string>-a</string>\n"
+                           "        <string>" + escape (app) + "</string>\n"
+                           "        <string>--args</string>\n        <string>--tray</string>\n"
+                           "    </array>\n"
+                           "    <key>RunAtLoad</key>\n    <true/>\n"
+                           "</dict>\n</plist>\n");
+}
+#endif
+
+#if JUCE_MAC
+inline const String trayName ("menu bar");
+#else
+inline const String trayName ("tray");
 #endif
 
 class MainComponent : public Component,
@@ -1222,14 +1258,23 @@ public:
         sidebar.addAndMakeVisible (trayButton);
         trayButton.getProperties().set ("switch", true);
         trayButton.setToggleState (cache.getBoolValue ("minimizeToTray", false), dontSendNotification);
+       #if JUCE_MAC
+        trayButton.setTooltip ("On: the window's close button hides the app in the menu bar (it keeps running). "
+                               "Use \"Exit\" to quit.");
+       #else
         trayButton.setTooltip ("On: the window's close button hides the app in the system tray (it keeps running). "
                                "Use \"Exit\" to quit.");
+       #endif
         trayButton.onClick = [this] { cache.setValue ("minimizeToTray", trayButton.getToggleState()); cache.saveIfNeeded(); };
-       #if JUCE_WINDOWS
+       #if JUCE_WINDOWS || JUCE_MAC
         sidebar.addAndMakeVisible (autostartButton);
         autostartButton.getProperties().set ("switch", true);
         autostartButton.setToggleState (cache.getBoolValue ("startWithWindows", false), dontSendNotification);
+        #if JUCE_MAC
+        autostartButton.setTooltip ("Start Head Tracking Host when you log in, hidden in the menu bar.");
+        #else
         autostartButton.setTooltip ("Start Head Tracking Host with Windows, hidden in the system tray.");
+        #endif
         autostartButton.onClick = [this]
         {
             cache.setValue ("startWithWindows", autostartButton.getToggleState());
@@ -1937,9 +1982,11 @@ public:
         endGroup();
 
         beginGroup ("GLOBAL");
-        trayButton.setBounds (switchArea (row ("Minimize to tray", 200)));
+        trayButton.setBounds (switchArea (row ("Minimize to " + trayName, 200)));
        #if JUCE_WINDOWS
         autostartButton.setBounds (switchArea (row ("Start with Windows in tray", 200)));
+       #elif JUCE_MAC
+        autostartButton.setBounds (switchArea (row ("Start at login in menu bar", 200)));
        #endif
         exitButton.setBounds (row (""));
         endGroup();
@@ -4124,7 +4171,7 @@ public:
         auto state = stateFile != File() ? states::read (stateFile) : nullptr;
         if (state == nullptr)
             stateFile = File(); // unreadable: standard settings, not saved in a save state
-       #if JUCE_WINDOWS
+       #if JUCE_WINDOWS || JUCE_MAC
         if (cache->getBoolValue ("startWithWindows", false))
             setStartWithWindows (true); // keeps the autostart entry pointing at this program
        #endif
@@ -4204,6 +4251,7 @@ public:
             if (! isVisible())
                 showAndFit();
             setMinimised (false);
+            Process::makeForegroundProcess(); // Mac: bring the app to the front, not only the window
             toFront (true);
         }
 
@@ -4216,6 +4264,31 @@ public:
         }
 
     private:
+        // macOS menu bar icons are templates: only their shape (alpha) counts, macOS colours them
+        // like the other icons. The app icon would be a plain disc there, so the template is the
+        // disc with the white line cut out, a little smaller than the menu bar is high.
+        static Image menuBarTemplate (const Image& icon)
+        {
+            constexpr int size = 64, inner = 52;
+            Image shape (Image::ARGB, inner, inner, true);
+            {
+                Graphics g (shape);
+                g.setImageResamplingQuality (Graphics::highResamplingQuality);
+                g.drawImage (icon, shape.getBounds().toFloat(), RectanglePlacement::centred);
+            }
+            Image result (Image::ARGB, size, size, true);
+            const auto base = Colour (0xff1f6aa5).getFloatRed(); // the disc's blue
+            for (int y = 0; y < inner; ++y)
+                for (int x = 0; x < inner; ++x)
+                {
+                    const auto c = shape.getPixelAt (x, y);
+                    const auto white = jlimit (0.0f, 1.0f, (c.getFloatRed() - base) / (1.0f - base));
+                    result.setPixelAt (x + (size - inner) / 2, y + (size - inner) / 2,
+                                       Colours::black.withAlpha (c.getFloatAlpha() * (1.0f - white)));
+                }
+            return result;
+        }
+
         // The icon in the system tray (Windows) or menu bar (Mac) while the window is hidden.
         struct TrayIcon : public SystemTrayIconComponent
         {
@@ -4224,7 +4297,7 @@ public:
             TrayIcon()
             {
                 const auto icon = ImageCache::getFromMemory (BinaryData::icon_png, BinaryData::icon_pngSize);
-                setIconImage (icon, icon);
+                setIconImage (icon, menuBarTemplate (icon));
                 setIconTooltip ("Head Tracking Host");
             }
 
@@ -4232,7 +4305,10 @@ public:
             {
                 if (! e.mods.isPopupMenu())
                 {
-                    if (onOpen) onOpen();
+                    // Later, not inside this mouse event: opening the window deletes this icon, and
+                    // the Mac sends a mouse-up to it right after this (a crash if it is gone).
+                    if (auto open = onOpen)
+                        MessageManager::callAsync (open);
                     return;
                 }
                #if JUCE_WINDOWS

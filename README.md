@@ -259,10 +259,12 @@ If Windows or macOS plays to another device, nothing arrives; the status then sh
 sound settings.
 
 **Global (all save states).**
-- **Minimize to tray:** the window's close button hides the app in the system tray (Mac: menu
-  bar) and it keeps running. Click the tray icon to open it again; right-click for *Open* and
-  *Exit* (on Windows a normal Windows menu, light or dark like the system).
-- **Start with Windows in tray** (Windows): starts the app with Windows, hidden in the tray.
+- **Minimize to tray** (Mac: **Minimize to menu bar**): the window's close button hides the app in
+  the system tray or the menu bar and it keeps running. Click the icon to open it again;
+  right-click for *Open* and *Exit* (on Windows a normal Windows menu, light or dark like the
+  system).
+- **Start with Windows in tray** (Mac: **Start at login in menu bar**): starts the app when you log
+  in, hidden in the tray or the menu bar.
 - **Exit** quits the app.
 
 **Protection.**
