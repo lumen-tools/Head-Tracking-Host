@@ -2726,6 +2726,9 @@ private:
         if (updatingDevice)
             return;
         const ScopedValueSetter<bool> busy (updatingDevice, true);
+        // The current choice (also after a change in Audio settings) is what stays listed when unplugged.
+        if (auto xml = wantedDeviceXml())
+            setWantedFormat (xml.get());
         StringArray outs, ins;
         const auto missing = missingWantedDevices (&outs, &ins);
         for (auto* type : deviceManager.getAvailableDeviceTypes())
@@ -2777,16 +2780,23 @@ private:
         }
     }
 
-    // Tells VSH Direct the sample rate and buffer size of this setup, so that a placeholder for
-    // missing devices keeps them instead of its own (see vsh::PlaceholderDevice).
+    // Tells VSH Direct the chosen devices with their sample rate and buffer size: they stay in its
+    // lists while unplugged (so JUCE never switches to other devices meanwhile), and a placeholder
+    // keeps rate and buffer size (see vsh::DirectAudioType::setWantedSetup).
     void setWantedFormat (const XmlElement* xml)
     {
         if (xml == nullptr)
             return;
+        const bool direct = xml->getStringAttribute ("deviceType") == vsh::DirectAudioType::name;
         for (auto* type : deviceManager.getAvailableDeviceTypes())
-            if (auto* direct = dynamic_cast<vsh::DirectAudioType*> (type))
-                direct->setWantedFormat (xml->getDoubleAttribute ("audioDeviceRate"),
-                                         xml->getIntAttribute ("audioDeviceBufferSize"));
+            if (auto* directType = dynamic_cast<vsh::DirectAudioType*> (type))
+                if (! direct)
+                    directType->setWantedSetup ({}, {}, 0, 0); // another driver type is in use
+                else
+                    directType->setWantedSetup (xml->getStringAttribute ("audioOutputDeviceName"),
+                                        xml->getStringAttribute ("audioInputDeviceName"),
+                                        xml->getDoubleAttribute ("audioDeviceRate"),
+                                        xml->getIntAttribute ("audioDeviceBufferSize"));
     }
 
     void changeListenerCallback (ChangeBroadcaster*) override

@@ -677,6 +677,8 @@ public:
         for (auto& n : forInput ? missingInputs : missingOutputs)
             if (! names.contains (n))
                 names.add (n);
+        if (const auto& wanted = forInput ? wantedInput : wantedOutput; wanted.isNotEmpty() && ! names.contains (wanted))
+            names.add (wanted);
         return names;
     }
 
@@ -690,10 +692,15 @@ public:
         return inner->getDeviceNames (isInput).contains (name);
     }
 
-    // Sample rate and buffer size of the save state's setup: a placeholder keeps them (see
-    // PlaceholderDevice), so they are the same again once the devices are connected.
-    void setWantedFormat (double rate, int bufferSize)
+    // The devices the user chose (save state or Audio settings) with their sample rate and buffer
+    // size. They always stay in the device lists, even when they are unplugged: otherwise JUCE
+    // opens the system's default devices for a moment when the device disappears (or at start
+    // without it) - the plugin then got their buffer size (e.g. 256) and kept it. A placeholder
+    // keeps rate and buffer size too (see PlaceholderDevice).
+    void setWantedSetup (const String& output, const String& input, double rate, int bufferSize)
     {
+        wantedOutput = output;
+        wantedInput = input;
         wantedRate = rate;
         wantedBufferSize = bufferSize;
     }
@@ -748,6 +755,7 @@ private:
 
     std::unique_ptr<AudioIODeviceType> inner;
     StringArray missingOutputs, missingInputs;
+    String wantedOutput, wantedInput;
     double wantedRate = 0;
     int wantedBufferSize = 0;
    #if JUCE_WINDOWS
