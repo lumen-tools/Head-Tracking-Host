@@ -1373,7 +1373,7 @@ public:
             volumeTakeOverHeadphones = volumeFollowButton.getToggleState();
             updateVolumeDevices();
         };
-        volumeTimer.callback = [this] { followSystemVolume(); };
+        volumeTimer.callback = [this] { followSystemVolume(); trackPluginInteraction(); };
         volumeTimer.startTimerHz (10);
 
         sidebar.addAndMakeVisible (trackingButton);
@@ -1631,7 +1631,23 @@ public:
         if (! audioInitialised || (safeMode && ! audioSettingsOpened))
             return {};
         auto xml = deviceManager.createStateXml();
-        return xml != nullptr ? xml->toString (XmlElement::TextFormat().singleLine().withoutHeader()) : String();
+        if (xml == nullptr)
+            return {};
+        // What the setup means, not how JUCE happened to write it (e.g. after a device restart it
+        // may add the channel lists or write the rate differently): driver, devices, rate, buffer
+        // size and the chosen channels.
+        auto channels = [&xml] (const char* name)
+        {
+            BigInteger bits;
+            if (xml->hasAttribute (name))
+                bits.parseString (xml->getStringAttribute (name), 2);
+            return bits.isZero() ? String ("all") : bits.toString (2);
+        };
+        return xml->getStringAttribute ("deviceType") + "|" + xml->getStringAttribute ("audioOutputDeviceName") + "|"
+             + xml->getStringAttribute ("audioInputDeviceName") + "|"
+             + String (roundToInt (xml->getDoubleAttribute ("audioDeviceRate"))) + "|"
+             + String (xml->getIntAttribute ("audioDeviceBufferSize")) + "|"
+             + channels ("audioDeviceInChans") + "|" + channels ("audioDeviceOutChans");
     }
 
     void markStateSaved()
@@ -1903,17 +1919,40 @@ public:
         for (auto& a : params)
             if (a.param != nullptr && a.param->getParameterIndex() == index)
                 return;
-        if (Time::getMillisecondCounter() - pluginLoadedTime > 2000)
+        if (Time::getMillisecondCounter() - pluginLoadedTime > 2000 && userWorksInPlugin())
         {
             pluginTouched = true;
             ++pluginEvents;
         }
     }
 
+    // Plugin changes only count when they come from working in the plugin's window: the mouse is
+    // over it (clicks, wheel, typing) or it was clicked in the last minute (e.g. a file dialog of
+    // the plugin). Plugins also report changes they make themselves - when Speaker simulation, the
+    // input, the device, the volume or any other option of the app changes - and those are not edits.
+    bool userWorksInPlugin() const
+    {
+        const auto now = Time::getMillisecondCounter();
+        return now - lastPluginHover.load() < 1500 || now - lastPluginClick.load() < 60000;
+    }
+
+    // Called 10 times a second (with the volume check): notes when the mouse is over the plugin.
+    void trackPluginInteraction()
+    {
+        if (editor == nullptr || ! editor->isShowing())
+            return;
+        if (! editor->getScreenBounds().contains (Desktop::getMousePosition()))
+            return;
+        const auto now = Time::getMillisecondCounter();
+        lastPluginHover = now;
+        if (ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown())
+            lastPluginClick = now;
+    }
+
     void audioProcessorChanged (AudioProcessor*, const ChangeDetails& details) override
     {
         if ((details.programChanged || details.nonParameterStateChanged)
-            && Time::getMillisecondCounter() - pluginLoadedTime > 2000)
+            && Time::getMillisecondCounter() - pluginLoadedTime > 2000 && userWorksInPlugin())
         {
             pluginTouched = true;
             ++pluginEvents;
@@ -4144,6 +4183,7 @@ private:
     std::vector<states::Info> stateList;
     String savedSettings, audioBaseline;      // as last saved/loaded, for the * marker
     std::atomic<bool> pluginTouched { false };
+    std::atomic<uint32> lastPluginHover { 0 }, lastPluginClick { 0 }; // see userWorksInPlugin
     std::atomic<uint32> pluginEvents { 0 };     // plugin change reports (see hasUnsavedChanges)
     uint32 checkedPluginEvents = 0;
     bool pluginDiffers = false;

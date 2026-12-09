@@ -1,8 +1,9 @@
 ## What's new in 3.0.4
 
-- **The \* for unsaved changes only shows when something really changed.** Before, it often stayed after switching something on and off again (e.g. *Speaker simulation*), although everything was as saved. Two causes, both fixed for every setting:
-  - A setting that was still at its standard value had no entry in the save state yet; switching it added the entry, which counted as a change. Now the settings are compared as they act, so on → off (or back) is no change.
-  - Plugins report changes they make by themselves, e.g. when they process audio again after *Speaker simulation* was off or the device was reopened. Now such a report only counts if the plugin's state really differs from the saved one.
+- **The \* for unsaved changes only shows when something really changed – for every option.** Before, it often stayed after switching an option on and off again (e.g. *Speaker simulation*, *Volume keys control output*), although everything was as saved. Three causes, all fixed:
+  - **Options at their standard value** had no entry in the save state yet; switching them added the entry, which counted as a change. Now every option is compared by its effective value: Input, Channels, Speaker simulation, Headphone correction, Volume keys, Head tracking, OSC port, Yaw/Pitch/Roll, Invert, Plugin zoom, Auto-reconnect, FlexASIO start sound, Mix 7.1 rear, Head indicator.
+  - **Plugins report changes they make by themselves**, e.g. when an option of the app changes their input or processing, or the device is reopened. Now plugin changes only count when you work in the plugin's window, and only if its state really differs from the saved one.
+  - **The audio device** is compared by what it means (driver, devices, sample rate, buffer size, channels), not by how it happens to be written after the device was reopened.
 
 ## Also in this version (from 3.0.3)
 
