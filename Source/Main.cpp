@@ -4197,7 +4197,15 @@ public:
     {
         if (mainWindow == nullptr)
             return quit();
-        mainWindow->requestQuit ([] { JUCEApplication::getInstance()->quit(); });
+        mainWindow->requestQuit ([]
+        {
+            JUCEApplication::getInstance()->quit();
+           #if JUCE_MAC
+            // The Mac ends the app only at its next event; an app in the menu bar may get none for
+            // a long time (it froze until clicked). Send one right away.
+            traymenu::wakeEventLoop();
+           #endif
+        });
     }
 
     class MainWindow : public DocumentWindow
@@ -4236,7 +4244,10 @@ public:
                 tray->onOpen = [this] { showFromTray(); };
                 tray->onExit = [this]
                 {
-                    showFromTray(); // a question about unsaved changes needs the window
+                    // Only a question about unsaved changes needs the window; otherwise quit at once.
+                    auto* content = dynamic_cast<MainComponent*> (getContentComponent());
+                    if (content != nullptr && content->hasUnsavedChanges())
+                        showFromTray();
                     JUCEApplication::getInstance()->systemRequestedQuit();
                 };
             }

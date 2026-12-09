@@ -18,6 +18,11 @@ namespace traymenu
 // On the Mac, nativeWindow is not used.
 int show (void* nativeWindow, const std::vector<std::wstring>& items);
 
+#if defined (__APPLE__)
+// Sends the app an (empty) event, so a requested quit happens at once.
+void wakeEventLoop();
+#endif
+
 #if defined (_WIN32)
 // Shows the window and brings it in front of all other programs (also when Windows would only let
 // its taskbar button flash).

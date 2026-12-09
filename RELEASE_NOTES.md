@@ -1,9 +1,13 @@
-## What's new in 2.4.3
+## What's new in 2.4.4
+
+- **Mac: *Exit* in the menu bar icon's menu quits right away** – before, the window opened, the app froze for about 30 seconds and only quit after a click. The window now only opens if there are unsaved changes to ask about.
+
+## Also in this version (from 2.4.3)
 
 - **Windows: opening from the tray brings the window to the very front** – before, it often opened behind other programs.
 - **Mac: right-click on the menu bar icon opens a normal macOS menu** (*Open*, *Exit*) instead of the small custom one.
 
-## Also in this version (from 2.4.2)
+## And from 2.4.2
 
 - **Mac: opening from the menu bar no longer crashes.**
 - **Mac: proper menu bar icon** – the logo's shape in the menu bar style (dark or light like the other icons) instead of a black disc.
