@@ -2924,24 +2924,31 @@ private:
         if (volumeNeedsSync)
         {
             volumeNeedsSync = false;
-            lastVolumeScalar = -1.0f; // the headphones take the system volume right away (below)
             if (std::exchange (volumeTakeOverHeadphones, false))
             {
                 // Switched on by hand: start from the headphones' current volume, so switching on
-                // never makes anything louder. The system shows the new volume a moment later, so
-                // it is passed on at the next check (in 0.1 s), not from the old value read above.
+                // never makes anything louder. The system may report the new volume a moment
+                // later, so nothing is passed on for half a second.
                 sysvol::Volume dst;
                 if (volumeControl.readTarget (dst) && volumeControl.writeSource (dst.scalar, dst.muted))
+                {
+                    volumeHoldTicks = 5;
                     return;
+                }
             }
         }
-
-        if (std::abs (src.scalar - lastVolumeScalar) > 0.0005f || src.muted != lastVolumeMuted)
+        if (volumeHoldTicks > 0)
         {
-            volumeTargetWritable = volumeControl.writeTarget (src.scalar, src.muted);
-            lastVolumeScalar = src.scalar;
-            lastVolumeMuted = src.muted;
+            --volumeHoldTicks;
+            return;
         }
+
+        // At every check (10 times a second) the headphones are set to the system volume - writing
+        // only changes something if it differs. So the volume is right from the start even if the
+        // headphones did not accept it at the first attempt (e.g. not ready yet right after the
+        // device was opened); before, a failed first attempt was only repeated at the next volume
+        // key, and until then the volume was turned down twice (software fallback + headphones).
+        volumeTargetWritable = volumeControl.writeTarget (src.scalar, src.muted);
 
         float inputGain = 1.0f, outputGain = 1.0f;
         if (volumeTargetWritable)
@@ -4077,8 +4084,7 @@ private:
     String volumeSource, volumeTarget;
     bool volumeNeedsSync = true, volumeTargetWritable = true, volumeSourceIsLoopback = false;
     bool volumeTakeOverHeadphones = false; // set when the switch is turned on by hand
-    float lastVolumeScalar = -1.0f;
-    bool lastVolumeMuted = false;
+    int volumeHoldTicks = 0;
    #if JUCE_WINDOWS
     std::unique_ptr<AudioIODeviceType> wasapiNames; // render device names, for the virtual cable's playback side
    #endif
