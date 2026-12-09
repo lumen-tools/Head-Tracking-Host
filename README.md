@@ -119,6 +119,11 @@ Then continue with [Head tracking](#head-tracking).
 FlexASIO does not correct clock drift between its input and output device, so you may hear a
 click every few minutes. HTH Direct avoids this.
 
+**No sound with FlexASIO? Restart Head Tracking Host.** FlexASIO only starts while audio comes in.
+At program start, *FlexASIO start sound* takes care of that. *Auto-reconnect audio device* does
+not work with FlexASIO: its attempts play no start sound, so FlexASIO does not start and the
+attempts fail one after another – turn it off when you use FlexASIO.
+
 </details>
 
 ## Setup on macOS
