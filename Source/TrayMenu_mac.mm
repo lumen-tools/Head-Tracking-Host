@@ -59,6 +59,29 @@ bool mouseButtonDown()
     return [NSEvent pressedMouseButtons] != 0;
 }
 
+unsigned int mouseActionCount()
+{
+    static unsigned int count = 0; // main thread only
+    static id monitor = nil;
+    if (monitor == nil)
+    {
+        // A local monitor sees every mouse event of this app before it is dispatched, also those
+        // of the plugin's own views and windows.
+        const NSEventMask mask = NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown
+                               | NSEventMaskOtherMouseDown | NSEventMaskScrollWheel;
+        monitor = [NSEvent addLocalMonitorForEventsMatchingMask:mask
+                                                        handler:^NSEvent* (NSEvent* event)
+                                                        {
+                                                            ++count;
+                                                            return event;
+                                                        }];
+       #if ! __has_feature (objc_arc)
+        [monitor retain];
+       #endif
+    }
+    return count;
+}
+
 void wakeEventLoop()
 {
     NSEvent* event = [NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint modifierFlags:0

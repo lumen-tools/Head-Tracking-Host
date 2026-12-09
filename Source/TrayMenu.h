@@ -18,6 +18,11 @@ namespace traymenu
 // On the Mac, nativeWindow is not used.
 int show (void* nativeWindow, const std::vector<std::wstring>& items);
 
+// Counts mouse clicks and wheel turns in every window of this app - also in plugin windows, whose
+// native views JUCE does not see (on the Mac it does not even see their mouse buttons). Starts
+// counting at the first call (call it from the message thread).
+unsigned int mouseActionCount();
+
 #if defined (__APPLE__)
 // Sends the app an (empty) event, so a requested quit happens at once.
 void wakeEventLoop();

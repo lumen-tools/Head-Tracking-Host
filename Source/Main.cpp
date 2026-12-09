@@ -1974,21 +1974,20 @@ public:
     // its windows (also its own dialogs, e.g. a file chooser). Plugins also report changes they
     // make by themselves - e.g. X-MCFX reloads its filters after the audio device restarted - and
     // those are not edits, no matter where the mouse pointer rests.
-    bool userWorksInPlugin() const
+    bool userWorksInPlugin()
     {
+        if (MessageManager::getInstance()->isThisTheMessageThread())
+            trackPluginInteraction(); // a click may be reported before the regular check saw it
         const auto now = Time::getMillisecondCounter();
         return pluginGestures.load() > 0 || now - lastPluginGestureEnd.load() < 1500
-            || now - lastPluginClick.load() < 10000 || clickingInPlugin();
+            || now - lastPluginClick.load() < 10000;
     }
 
-    // A mouse button is down in a window of the plugin: its editor or a window of this app that
+    // The mouse pointer is over a window of the plugin: its editor or a window of this app that
     // is not one of the app's own (e.g. a dialog the plugin opened).
-    bool clickingInPlugin() const
+    bool pointerInPlugin() const
     {
-        if (! MessageManager::getInstance()->isThisTheMessageThread())
-            return false;
-        if (editor == nullptr || ! Process::isForegroundProcess()
-            || ! ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown())
+        if (editor == nullptr || ! MessageManager::getInstance()->isThisTheMessageThread())
             return false;
         const auto mouse = Desktop::getMousePosition();
         if (auto* under = Desktop::getInstance().findComponentAt (mouse))
@@ -1998,13 +1997,27 @@ public:
         if (auto* peer = getTopLevelComponent()->getPeer())
             if (peer->getFrameSize().addedTo (peer->getBounds()).contains (mouse))
                 return false;
-        return true;
+        return Process::isForegroundProcess();
     }
 
-    // Checked 60 times a second: notes clicks into the plugin's windows (see userWorksInPlugin).
+    // A mouse button is held down in a window of the plugin right now.
+    bool clickingInPlugin() const
+    {
+        return ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown() && pointerInPlugin();
+    }
+
+    // Checked 60 times a second: notes clicks and wheel turns in the plugin's windows (see
+    // userWorksInPlugin). The clicks come from the system itself: JUCE does not see mouse events
+    // in a plugin's own (native) views - on the Mac not even whether a button is down.
     void trackPluginInteraction()
     {
-        if (clickingInPlugin())
+        bool action = false;
+       #if JUCE_WINDOWS || JUCE_MAC
+        const auto count = traymenu::mouseActionCount();
+        action = count != lastMouseActions;
+        lastMouseActions = count;
+       #endif
+        if ((action && pointerInPlugin()) || clickingInPlugin())
             lastPluginClick = Time::getMillisecondCounter();
     }
 
@@ -4255,6 +4268,7 @@ private:
     std::atomic<bool> pluginTouched { false };
     std::atomic<uint32> lastPluginClick { 0 }, lastPluginGestureEnd { 0 }; // see userWorksInPlugin
     std::atomic<int> pluginGestures { 0 };
+    unsigned int lastMouseActions = 0;
     std::atomic<uint32> pluginEvents { 0 };     // plugin change reports (see hasUnsavedChanges)
     uint32 checkedPluginEvents = 0;
     bool pluginDiffers = false;

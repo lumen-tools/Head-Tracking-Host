@@ -90,4 +90,33 @@ void bringToFront (void* nativeWindow)
     if (attach)
         AttachThreadInput (ownThread, foregroundThread, FALSE);
 }
+namespace
+{
+unsigned int mouseActions = 0; // message thread only
+HHOOK mouseHook = nullptr;
+
+// Sees the mouse messages of every window of this (message) thread before they are handled,
+// also those of the plugin's own windows.
+LRESULT CALLBACK onMouse (int code, WPARAM message, LPARAM info)
+{
+    if (code == HC_ACTION)
+        switch (message)
+        {
+            case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN: case WM_XBUTTONDOWN:
+            case WM_MOUSEWHEEL: case WM_MOUSEHWHEEL:
+                ++mouseActions;
+                break;
+            default:
+                break;
+        }
+    return CallNextHookEx (mouseHook, code, message, info);
+}
+} // namespace
+
+unsigned int mouseActionCount()
+{
+    if (mouseHook == nullptr)
+        mouseHook = SetWindowsHookExW (WH_MOUSE, onMouse, nullptr, GetCurrentThreadId());
+    return mouseActions;
+}
 } // namespace traymenu
