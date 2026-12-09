@@ -1188,11 +1188,20 @@ public:
         sidebar.addAndMakeVisible (statusDot);
         sidebar.addAndMakeVisible (statusLabel);
         sidebar.addAndMakeVisible (detailLabel);
-        statusLabel.setFont (FontOptions (14.0f, Font::bold));
-        statusLabel.setColour (Label::textColourId, ui::label);
-        detailLabel.setFont (FontOptions (12.0f));
-        detailLabel.setColour (Label::textColourId, ui::secondary);
-        detailLabel.setJustificationType (Justification::topLeft);
+        sidebar.addChildComponent (statusDot2);
+        sidebar.addChildComponent (statusLabel2);
+        sidebar.addChildComponent (detailLabel2);
+        for (auto* l : { &statusLabel, &statusLabel2 })
+        {
+            l->setFont (FontOptions (14.0f, Font::bold));
+            l->setColour (Label::textColourId, ui::label);
+        }
+        for (auto* l : { &detailLabel, &detailLabel2 })
+        {
+            l->setFont (FontOptions (12.0f));
+            l->setColour (Label::textColourId, ui::secondary);
+            l->setJustificationType (Justification::topLeft);
+        }
 
         // Row 2: plugin, audio, port, input layout
         // (plugin label replaced by the card caption)
@@ -1808,6 +1817,15 @@ public:
         y += 22;
         detailLabel.setBounds (pad, y, width - 2 * pad, 34);
         y += 42;
+        if (secondStatusShown)
+        {
+            auto second = Rectangle<int> (pad, y, width - 2 * pad, 22);
+            statusDot2.setBounds (second.removeFromLeft (18));
+            statusLabel2.setBounds (second);
+            y += 22;
+            detailLabel2.setBounds (pad, y, width - 2 * pad, 34);
+            y += 42;
+        }
 
         Rectangle<int> group;
         auto beginGroup = [&] (const String& title)
@@ -3154,9 +3172,7 @@ private:
         else if (waitingForDevice.isNotEmpty())
         {
             c = amber; status = "Waiting for: " + waitingForDevice;
-            // Both at once: the missing device and where the system plays to.
-            detail = routingRecorded.isNotEmpty() ? "Also: " + routingHint()
-                                                  : String ("Connect the device - it is opened automatically. No other device is used meanwhile.");
+            detail = "Connect the device - it is opened automatically. No other device is used meanwhile.";
         }
         else if (deviceStoppedUnexpectedly)
         {
@@ -3179,8 +3195,8 @@ private:
         }
         else if (routingRecorded.isNotEmpty())
         {
-            c = amber; status = "No sound from " + routingRecorded;
-            detail = routingHint() + " Choose it as output in the system sound settings.";
+            c = amber; status = routingTitle();
+            detail = routingDetail();
         }
         else if (plugin == nullptr && lastError.isNotEmpty())
         {
@@ -3239,7 +3255,28 @@ private:
         statusDot.repaint();
         statusLabel.setText (status, dontSendNotification);
         detailLabel.setText (detail, dontSendNotification);
+
+        // The system output hint gets its own line (own dot) when another message is shown above.
+        const bool second = routingRecorded.isNotEmpty() && status != routingTitle();
+        if (second)
+        {
+            statusDot2.colour = amber;
+            statusDot2.repaint();
+            statusLabel2.setText (routingTitle(), dontSendNotification);
+            detailLabel2.setText (routingDetail(), dontSendNotification);
+        }
+        if (second != secondStatusShown)
+        {
+            secondStatusShown = second;
+            statusDot2.setVisible (second);
+            statusLabel2.setVisible (second);
+            detailLabel2.setVisible (second);
+            resized();
+        }
     }
+
+    String routingTitle() const   { return "No sound from " + routingRecorded; }
+    String routingDetail() const  { return routingHint() + " Choose it as output in the system sound settings."; }
 
     //==============================================================================
     //==============================================================================
@@ -3868,7 +3905,7 @@ private:
     }
 
     // Audio settings: "Feedback loop: Mute audio input" above JUCE's device selector.
-    struct AudioSettingsContent : public Component
+    struct AudioSettingsContent : public Component, private Timer
     {
         explicit AudioSettingsContent (MainComponent& o)
             : owner (o), selector (o.deviceManager, 0, 16, 2, 16, false, false, true, false)
@@ -3881,8 +3918,25 @@ private:
                                    "(e.g. microphone and speakers would feed back).");
             muteButton.onClick = [this] { owner.setInputMuted (muteButton.getToggleState()); };
             addAndMakeVisible (selector);
+            addChildComponent (routingWarning);
+            routingWarning.setColour (Label::textColourId, ui::yellow);
+            routingWarning.setFont (FontOptions (13.0f));
+            routingWarning.setJustificationType (Justification::centredLeft);
             owner.onInputMuteChanged = [this] { refresh(); };
             refresh();
+            startTimer (1000);
+        }
+
+        // Shows when the system plays to another device than the recorded one (see updateRouting).
+        void timerCallback() override
+        {
+            const auto text = owner.routingRecorded.isNotEmpty() ? owner.routingDetail() : String();
+            if (text != routingWarning.getText() || text.isNotEmpty() != routingWarning.isVisible())
+            {
+                routingWarning.setText (text, dontSendNotification);
+                routingWarning.setVisible (text.isNotEmpty());
+                resized();
+            }
         }
 
         ~AudioSettingsContent() override { owner.onInputMuteChanged = nullptr; }
@@ -3896,6 +3950,8 @@ private:
             // Line up with the selector's labels (they take about 35 % of the width).
             label.setBounds (top.removeFromLeft (proportionOfWidth (0.35f)));
             muteButton.setBounds (top.withTrimmedLeft (10));
+            if (routingWarning.isVisible())
+                routingWarning.setBounds (r.removeFromTop (44).reduced (16, 2));
             selector.setBounds (r);
         }
 
@@ -3903,6 +3959,7 @@ private:
         Label label;
         ToggleButton muteButton { "Mute audio input" };
         AudioDeviceSelectorComponent selector;
+        Label routingWarning;
     };
 
     //==============================================================================
@@ -3979,8 +4036,9 @@ private:
     uint32 lastAngleTime = 0;
     std::atomic<uint32> pluginLoadedTime { 0 };  // also read by the plugin listener (any thread)
 
-    Dot statusDot;
-    Label statusLabel, detailLabel;
+    Dot statusDot, statusDot2;
+    Label statusLabel, detailLabel, statusLabel2, detailLabel2;
+    bool secondStatusShown = false;
     Label pluginLabel { {}, "Plugin" }, portLabel { {}, "OSC port" }, layoutLabel { {}, "Input" };
     ComboBox pluginBox, layoutBox;
     TextButton channelsButton { "Channels..." };
