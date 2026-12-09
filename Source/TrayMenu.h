@@ -21,6 +21,9 @@ int show (void* nativeWindow, const std::vector<std::wstring>& items);
 #if defined (__APPLE__)
 // Sends the app an (empty) event, so a requested quit happens at once.
 void wakeEventLoop();
+
+// True while a mouse button is held down.
+bool mouseButtonDown();
 #endif
 
 #if defined (_WIN32)

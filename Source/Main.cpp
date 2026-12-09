@@ -4303,6 +4303,24 @@ public:
             return result;
         }
 
+       #if JUCE_MAC
+        // Normal macOS menu for the menu bar icon, shown once the mouse button is released. Shown
+        // while it is still down, the menu takes the release away from the menu bar button, which
+        // then keeps waiting for one - and the app could not quit until the icon was clicked again.
+        // The choice is carried out afterwards: "Open" removes the icon.
+        static void showMacMenuWhenReleased (std::function<void()> open, std::function<void()> exit, int waited = 0)
+        {
+            if (traymenu::mouseButtonDown() && waited < 200) // at most about 4 seconds
+            {
+                Timer::callAfterDelay (20, [open, exit, waited] { showMacMenuWhenReleased (open, exit, waited + 1); });
+                return;
+            }
+            const int result = traymenu::show (nullptr, { L"Open", L"Exit" });
+            if (result == 1 && open) MessageManager::callAsync (open);
+            if (result == 2 && exit) MessageManager::callAsync (exit);
+        }
+       #endif
+
         // The icon in the system tray (Windows) or menu bar (Mac) while the window is hidden.
         struct TrayIcon : public SystemTrayIconComponent
         {
@@ -4337,11 +4355,7 @@ public:
                     if (result == 2 && exit) exit();
                 });
                #elif JUCE_MAC
-                // Normal macOS menu, shown right away (as menus of other menu bar icons are). The
-                // choice is carried out afterwards: "Open" removes this icon.
-                const int result = traymenu::show (nullptr, { L"Open", L"Exit" });
-                if (result == 1 && onOpen) MessageManager::callAsync (onOpen);
-                if (result == 2 && onExit) MessageManager::callAsync (onExit);
+                showMacMenuWhenReleased (onOpen, onExit);
                #else
                 PopupMenu menu;
                 menu.addItem (1, "Open");

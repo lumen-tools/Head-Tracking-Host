@@ -54,6 +54,11 @@ int show (void*, const std::vector<std::wstring>& items)
     }
 }
 
+bool mouseButtonDown()
+{
+    return [NSEvent pressedMouseButtons] != 0;
+}
+
 void wakeEventLoop()
 {
     NSEvent* event = [NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint modifierFlags:0
