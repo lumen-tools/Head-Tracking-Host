@@ -44,6 +44,31 @@ const Colour panel (0xff262626);
 // Channel routing that puts side before back (Windows sends 7.1 as L R C LFE back back side side).
 const char* const swapSideRear = "0,1,2,3,6,7,4,5";
 
+// The standard routing of the system (as most plugins want it) and the one with side and rear
+// swapped, as stored in "inputMap" ("" = 1:1). Windows needs the swap as standard, the Mac not.
+#if JUCE_WINDOWS
+const char* const standardRouting = swapSideRear;
+const char* const swappedRouting  = "";
+#else
+const char* const standardRouting = "";
+const char* const swappedRouting  = swapSideRear;
+#endif
+
+// While VSH runs, it tells other programs (Live Meter) its channel routing and the device it
+// records: a small text file in the user folder, refreshed every two seconds and deleted on exit.
+// Readers treat a file older than a few seconds as "VSH is not running" (e.g. after a crash).
+inline File statusFile() { return states::userFolder (states::appName).getChildFile ("status.txt"); }
+
+inline void writeStatus (const String& routing, const String& device)
+{
+    const auto file = statusFile();
+    const auto text = "routing=" + routing + "\ndevice=" + device + "\n";
+    if (file.existsAsFile() && file.loadFileAsString() == text)
+        file.setLastModificationTime (Time::getCurrentTime()); // only the heartbeat
+    else if (file.getParentDirectory().createDirectory())
+        file.replaceWithText (text, false, false, "\n");
+}
+
 struct InputLayout
 {
     const char* name;
@@ -3437,6 +3462,7 @@ private:
         {
             lastRoutingCheck = now;
             updateRouting();
+            publishStatus();
         }
         const int rate = (int) (angleMessages - lastCountedAngles) * 2;
         lastCountedAngles = angleMessages;
@@ -3631,10 +3657,30 @@ private:
         for (int ch = 0; ch < HostEngine::maxChannels; ++ch)
             engine.setInputSource (ch, sourceFor (ch));
 
-        channelsButton.setButtonText (inputMap.empty() ? "Channels: 1:1"
-                                      : tokens.joinIntoString (",") == swapSideRear ? "Channels: side/rear swapped"
-                                                                                   : "Channels: custom");
+        const auto stored = tokens.joinIntoString (",");
+        routingMode = stored == standardRouting ? "standard" : stored == swappedRouting ? "swapped" : "custom";
+        channelsButton.setButtonText (routingMode == "standard" ? "Channels: Standard"
+                                      : routingMode == "swapped" ? "Channels: Side/Rear swapped"
+                                                                 : "Channels: Custom");
         applyFold();
+        publishStatus();
+    }
+
+    // See writeStatus: the routing and the device whose audio VSH records (for VSH Direct's
+    // loopback the playback device, as Live Meter names it).
+    void publishStatus()
+    {
+        String recorded;
+        if (deviceManager.getCurrentAudioDevice() != nullptr)
+            recorded = deviceManager.getAudioDeviceSetup().inputDeviceName;
+        if (recorded.isEmpty())
+            if (auto xml = wantedDeviceXml())
+                recorded = xml->getStringAttribute ("audioInputDeviceName");
+       #if JUCE_WINDOWS
+        if (recorded.endsWith (vsh::LoopbackDevice::suffix))
+            recorded = recorded.dropLastCharacters ((int) strlen (vsh::LoopbackDevice::suffix));
+       #endif
+        writeStatus (routingMode, recorded.trim());
     }
 
     // Input channels of the plugin, or of the chosen input layout when no plugin is loaded.
@@ -3692,8 +3738,8 @@ private:
 
             for (auto* b : { &resetButton, &swapButton })
                 addAndMakeVisible (b);
-            resetButton.onClick = [this] { applyPreset ({}); };
-            swapButton.onClick  = [this] { applyPreset ({ 0, 1, 2, 3, 6, 7, 4, 5 }); };
+            resetButton.onClick = [this] { applyPreset (preset (standardRouting)); };
+            swapButton.onClick  = [this] { applyPreset (preset (swappedRouting)); };
 
             setSize (460, 70 + channels.size() * 30 + 50);
         }
@@ -3712,10 +3758,18 @@ private:
             auto buttons = r.removeFromTop (28);
             resetButton.setBounds (buttons.removeFromLeft (120));
             buttons.removeFromLeft (10);
-            swapButton.setBounds (buttons.removeFromLeft (230));
+            swapButton.setBounds (buttons.removeFromLeft (160));
         }
 
     private:
+        static std::vector<int> preset (const char* routing)
+        {
+            std::vector<int> map;
+            for (auto& t : StringArray::fromTokens (routing, ",", {}))
+                map.push_back (t.getIntValue());
+            return map;
+        }
+
         void applyPreset (std::vector<int> map)
         {
             for (int ch = 0; ch < boxes.size(); ++ch)
@@ -3730,7 +3784,7 @@ private:
         Label title;
         OwnedArray<Label> rows;
         OwnedArray<ComboBox> boxes;
-        TextButton resetButton { "Reset (1:1)" }, swapButton { "Swap side/rear (Windows)" };
+        TextButton resetButton { "Standard" }, swapButton { "Side/Rear swapped" };
     };
 
     void showChannelRouting()
@@ -4357,6 +4411,7 @@ private:
     Rectangle<int> cards[3];
     static constexpr int captionWidth = 112;
     std::vector<int> inputMap; // device input channel for each plugin input channel, -1 = off
+    String routingMode { "standard" }; // standard, swapped or custom (see applyInputMap)
     TextButton browseButton { "Browse..." }, audioButton { "Audio settings..." }, aboutButton { "About & licenses" };
     ToggleButton trayButton, autostartButton;
     TextButton exitButton { "Exit" };
@@ -4470,6 +4525,7 @@ public:
     void shutdown() override
     {
         mainWindow.reset();
+        statusFile().deleteFile(); // VSH no longer runs (see writeStatus)
         cache.reset();
         LookAndFeel::setDefaultLookAndFeel (nullptr);
     }

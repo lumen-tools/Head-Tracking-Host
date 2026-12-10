@@ -112,9 +112,9 @@ The app is not commercially code-signed, so the system warns once:
    - Active input channels: all four pairs, **IN 0 + 1** to **IN 6 + 7**
    - Buffer size e.g. 256
 3. Set **Input** to **7.1 (8 channels)**.
-4. Check that **Channels** shows *side/rear swapped* – Windows delivers the side and rear
-   surrounds in swapped order. This is the default on Windows; otherwise click **Channels** →
-   **Swap side/rear (Windows)**.
+4. Check that **Channels** shows *Standard* – this is the default (on Windows it puts the side
+   surrounds before the rear ones, as plugins expect them); otherwise click **Channels** →
+   **Standard**.
 
 VSH Direct records what is played into *Hi-Fi Cable Input* and plays the result on your
 headphones. The two devices run on their own clocks, which drift apart slowly; VSH Direct keeps
@@ -137,8 +137,8 @@ Then continue with [Head tracking](#head-tracking-optional).
 **3. Virtual Surround Host**
 1. **Audio settings...**: type **ASIO**, device **FlexASIO**, sample rate as your headphones,
    buffer size e.g. 256. Enable the inputs **IN 0 – IN 7**.
-2. Set **Input** to **7.1 (8 channels)** and check that **Channels** shows *side/rear swapped*
-   (the default on Windows; otherwise **Channels** → **Swap side/rear (Windows)**).
+2. Set **Input** to **7.1 (8 channels)** and check that **Channels** shows *Standard*
+   (the default; otherwise **Channels** → **Standard**).
 3. Optional: turn on **FlexASIO start sound** (see [below](#flexasio-start-sound-windows)), so you
    don't have to start playback before opening the app.
 
@@ -169,7 +169,7 @@ attempts fail one after another – turn it off when you use FlexASIO.
    - Input: **BlackHole 16ch**
    - **8 inputs** active
    - Buffer size e.g. 128 or 256
-4. Set **Input** to **7.1 (8 channels)**. No channel swap is needed on the Mac.
+4. Set **Input** to **7.1 (8 channels)**. **Channels** stays on *Standard*.
 
 <details>
 <summary><b>Alternative: aggregate device</b> (the setup required up to version 2.0.x – still works)</summary>
@@ -237,7 +237,11 @@ installing new plugins, choose **Rescan plugins** at the end of the list.
 Choose **(none - headphone correction only)** to use the app purely as a headphone EQ.
 
 **Input and channels.** *Input* sets how many channels the plugin receives (7.1, 7.1.4, 5.1 or
-stereo). *Channels* lets you route any device input to any plugin channel. If a plugin only
+stereo). *Channels* lets you route any device input to any plugin channel:
+*Standard* is right for almost everything; *Side/Rear swapped* is for sources that send the side and
+rear surrounds the other way round (e.g. some older games). *Custom* is any other routing.
+[Live Meter](https://github.com/lumen-tools/Live-Meter) shows the routing below its bars while VSH
+runs (version 1.1.5 or newer). If a plugin only
 accepts 5.1, **Mix 7.1 rear into 5.1** mixes the two extra 7.1 channels into its surround
 channels instead of dropping them.
 
@@ -327,7 +331,7 @@ own matrix format; [tools/hesuvi-to-xmcfx.html](tools/hesuvi-to-xmcfx.html) conv
    count, so X-MCFX does not ask for it.
 3. Install X-MCFX and load `X-MCFX-Convolver_8x2` in Virtual Surround Host with **Input 7.1**. In
    X-MCFX choose the folder with the converted WAVs and pick one.
-4. Set **Channels** to *Swap side/rear*, as with most other plugins, and check the result with the
+4. Leave **Channels** on *Standard*, as with most other plugins, and check the result with the
    speaker test of Windows or Audio MIDI Setup.
 
 HeSuVi has no LFE filter, so the LFE channel plays through the centre filter. Head tracking is not
